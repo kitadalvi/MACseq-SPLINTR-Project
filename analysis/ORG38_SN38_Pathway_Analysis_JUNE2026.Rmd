@@ -6,6 +6,7 @@ date: "2026-06-02"
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+knitr::opts_knit$set(root.dir = '/Users/dalvinikita/Documents/7_GitHub/MACseq-SPLINTR-Project/')
 ```
 
 ```{r}
@@ -28,10 +29,12 @@ library(DOSE)
 library(enrichplot)
 library(org.Hs.eg.db)
 library(gsubfn)
-
+library(pheatmap)
 ```
 
 ```{r}
+source('code/PathwayAnalysis_functions.R')
+
 create_dt <-  function(x){
   datatable(x,
             extensions = 'Buttons',
@@ -42,69 +45,13 @@ create_dt <-  function(x){
 }
 ```
 
-```{r}
-### loading genesets
-reactome_df <-msigdbr(species = 'Homo sapiens', category = 'C2', subcollection = 'CP:REACTOME')
-reactome_df <- reactome_df %>%
-  split(x = .$gene_symbol, f = .$gs_name)
-cat(paste("Loaded", length(reactome_df), "gene sets\n"))
-
-go_df <-msigdbr(species = 'Homo sapiens', category = 'C5')
-go_df <- go_df %>%
-  split(x = .$gene_symbol, f = .$gs_name)
-cat(paste("Loaded", length(go_df), "gene sets\n"))
-
-kegg_df <-msigdbr(species = 'Homo sapiens', category = 'C2', subcollection = 'CP:KEGG_MEDICUS')
-kegg_df <- kegg_df %>%
-  split(x = .$gene_symbol, f = .$gs_name)
-cat(paste("Loaded", length(kegg_df), "gene sets\n"))
-
-hallmark_df <- msigdbr(species = 'Homo sapiens', category = 'H')
-hallmark_df <- hallmark_df %>%
-  split(x = .$gene_symbol, f = .$gs_name)
-cat(paste("Loaded", length(hallmark_df), "gene sets\n"))
-```
-
-
-
-```{r}
-pathway_theme_map <- function(pathway_names){
-
-  case_when(
-    grepl("IMMUNE|INTERFERON|INFLAMM|CYTOKINE|ANTIGEN|T_CELL|B_CELL|NK|MHC|TLR|INNATE|ADAPTIVE|COMPLEMENT",
-          pathway_names, ignore.case = TRUE) ~ "Immune / Inflammation",
-    grepl("SIGNAL|MAPK|ERK|JAK|STAT|PI3K|AKT|WNT|NOTCH|HEDGEHOG|TGF|NF.KB|RAS|RHO|GTPase",
-          pathway_names, ignore.case = TRUE) ~ "Signal Transduction",
-    grepl("CELL_CYCLE|MITOSIS|MEIOSIS|G1|S PHASE|G2|CHECKPOINT|APC.C|CDK|CYCLIN|REPLICATION|CHROMOSOME_SEGREGATION|CHROMOSOME_CONDENSATION|CHROMOSOME_SEPARATION",
-          pathway_names, ignore.case = TRUE) ~ "Cell Cycle / Division",
-    grepl("APOPTOSIS|PYROPTOSIS|NECROPTOSIS|FERROPTOSIS|AUTOPHAGY|DNA DAMAGE|STRESS|UNFOLDED PROTEIN",
-          pathway_names, ignore.case = TRUE) ~ "Cell Death / Stress Response",
-    grepl("METABOLISM|GLYCOLYSIS|TCA|OXIDATIVE PHOSPHORYLATION|FATTY ACID|CHOLESTEROL|LIPID|AMINO ACID|NUCLEOTIDE|METABOLIC|CATABOLIC",
-          pathway_names, ignore.case = TRUE) ~ "Metabolism",
-    grepl("TRANSLATION|RIBOSOME|SPLICING|RNA|TRANSCRIPTION|RNA POLYMERASE|MRNA|RRNA|TRNA|PROCESSING",
-          pathway_names, ignore.case = TRUE) ~ "Gene Expression / RNA Processing",
-    grepl("DNA REPAIR|REPLICATION|TELOMERE|CHROMATIN|NUCLEOSOME|EPIGEN|HISTONE|METHYLATION",
-          pathway_names, ignore.case = TRUE) ~ "Genome Maintenance / Epigenetics",
-    grepl("DEVELOP|DIFFERENTIATION|MORPHOGEN|EMBRYO|AXIS|NEUROGEN|CELL FATE",
-          pathway_names, ignore.case = TRUE) ~ "Development / Differentiation",
-    grepl("ECM|EXTRACELLULAR|INTEGRIN|ADHESION|COLLAGEN|MIGRATION|CYTOSKELETON|ACTIN|MICROTUBULE",
-          pathway_names, ignore.case = TRUE) ~ "ECM / Adhesion / Cytoskeleton",
-    grepl("VESICLE|ENDOCYTOSIS|EXOCYTOSIS|GOLGI|ER|LYSOSOME|PEROXISOME|TRANSPORT",
-          pathway_names, ignore.case = TRUE) ~ "Transport / Organelle Function",
-    grepl("CANCER|CARCINOMA|MELANOMA|LEUKEMIA|TUMOR|ONCOGEN|P53|ONCOGENIC",
-          pathway_names, ignore.case = TRUE) ~ "Cancer / Disease",
-    TRUE ~ "Other / Unclassified"
-  )
-}
-```
-
 ## Notes
 
-This analysis contains data for ORG38 SN38 treated samples (compared to DMSO) across all MACseq Plates (P1-P3). Differential expression analyses are derived from respected .Rmd/.html files previously published on github: 
+This analysis contains data for ORG38 SN38 treated samples (compared to DMSO) across all MACseq Plates (org38_p1-org38_p3). Differential expression analyses are derived from respected .Rmd/.html files previously published on github: 
 
-[P1 Differential Expression]()
-[P2 Differential Expression]()
-[P3 Differential Expression]()
+[org38_p1 Differential Expression]()
+[org38_p2 Differential Expression]()
+[org38_p3 Differential Expression]()
 
 Pathway analysis is a ranked analysis using ALL GENES (even statistically non-significant) where rank = logFC x adj.p.val 
 
@@ -118,53 +65,53 @@ Genes are analysed across different databases (KEGG, Reactome, GO, Hallmark) and
 df <- read.csv('data/DEgenes/P1/ORG38_ncSN38vsDMSO.csv')
 df <- df %>%
   dplyr::rename(gene_symbol = X)
-head(df)
+
 
 ### calculate rankings 
-p1_ncSN38 <- sign(df$logFC)*(-log10(df$P.Value)) 
-names(p1_ncSN38) <- df$gene_symbol 
+org38_p1_ncSN38 <- sign(df$logFC)*(-log10(df$P.Value)) 
+names(org38_p1_ncSN38) <- df$gene_symbol 
 ```
 
 ### GO
 
 ```{r}
-p1_ncSN38_go <- fgsea(pathways = go_df, 
-                 stats = p1_ncSN38,
+org38_p1_ncSN38_go <- fgsea(pathways = go_df, 
+                 stats = org38_p1_ncSN38,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p1_ncSN38_go)
+create_dt(org38_p1_ncSN38_go)
 ```
 
 ```{r}
-sigPathways <- p1_ncSN38_go[padj < 0.05]$pathway
-sigRes <- p1_ncSN38_go[p1_ncSN38_go$pathway %in% sigPathways, ]
+sigPathways <- org38_p1_ncSN38_go[padj < 0.05]$pathway
+sigRes <- org38_p1_ncSN38_go[org38_p1_ncSN38_go$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p1_ncSN38,
+                                           stats = org38_p1_ncSN38,
                                            pathways = go_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p1_ncSN38_go_simplified <- p1_ncSN38_go[p1_ncSN38_go$pathway %in% main_pathways, ]
+org38_p1_ncSN38_go_simplified <- org38_p1_ncSN38_go[org38_p1_ncSN38_go$pathway %in% main_pathways, ]
 
-create_dt(p1_ncSN38_go_simplified)
+create_dt(org38_p1_ncSN38_go_simplified)
 
 ### format dataframe
-p1_ncSN38_go_simplified$ONTOLOGY <- p1_ncSN38_go_simplified$pathway
+org38_p1_ncSN38_go_simplified$ONTOLOGY <- org38_p1_ncSN38_go_simplified$pathway
   
-p1_ncSN38_go_simplified <- p1_ncSN38_go_simplified %>%
-  mutate(ONTOLOGY = gsub('GO', '', p1_ncSN38_go_simplified$ONTOLOGY)) %>%
+org38_p1_ncSN38_go_simplified <- org38_p1_ncSN38_go_simplified %>%
+  mutate(ONTOLOGY = gsub('GO', '', org38_p1_ncSN38_go_simplified$ONTOLOGY)) %>%
   mutate(ONTOLOGY = substr(ONTOLOGY, 1,2)) %>%
   mutate(label= gsub("GOBP_|GOMF_|GOCC_|HP_", "", pathway)) %>%
   arrange(padj)
 
-p1_ncSN38_go_simplified$theme <- pathway_theme_map(p1_ncSN38_go_simplified$pathway)
+org38_p1_ncSN38_go_simplified$theme <- pathway_theme_map(org38_p1_ncSN38_go_simplified$pathway)
 ```
 
 ```{r, fig.width=10}
-ggplot(p1_ncSN38_go_simplified[1:40],
+ggplot(org38_p1_ncSN38_go_simplified[1:40],
        aes(x=label, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
@@ -176,36 +123,36 @@ ggplot(p1_ncSN38_go_simplified[1:40],
 ### KEGG
 
 ```{r}
-p1_ncSN38_kegg <- fgsea(pathways = kegg_df, 
-                 stats = p1_ncSN38,
+org38_p1_ncSN38_kegg <- fgsea(pathways = kegg_df, 
+                 stats = org38_p1_ncSN38,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p1_ncSN38_kegg)
+create_dt(org38_p1_ncSN38_kegg)
 ```
 
 ```{r}
-sigPathways <- p1_ncSN38_kegg[padj < 0.05]$pathway
-sigRes <- p1_ncSN38_kegg[p1_ncSN38_kegg$pathway %in% sigPathways, ]
+sigPathways <- org38_p1_ncSN38_kegg[padj < 0.05]$pathway
+sigRes <- org38_p1_ncSN38_kegg[org38_p1_ncSN38_kegg$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p1_ncSN38,
+                                           stats = org38_p1_ncSN38,
                                            pathways = kegg_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p1_ncSN38_kegg_simplified <- p1_ncSN38_kegg[p1_ncSN38_kegg$pathway %in% main_pathways, ]
+org38_p1_ncSN38_kegg_simplified <- org38_p1_ncSN38_kegg[org38_p1_ncSN38_kegg$pathway %in% main_pathways, ]
 
-create_dt(p1_ncSN38_kegg_simplified)
+create_dt(org38_p1_ncSN38_kegg_simplified)
 ```
 
 ```{r}
-p1_ncSN38_kegg_simplified$theme <- pathway_theme_map(p1_ncSN38_kegg_simplified$pathway)
+org38_p1_ncSN38_kegg_simplified$theme <- pathway_theme_map(org38_p1_ncSN38_kegg_simplified$pathway)
 ```
 
 ```{r, fig.width=10}
-ggplot(p1_ncSN38_kegg_simplified,
+ggplot(org38_p1_ncSN38_kegg_simplified,
        aes(x=pathway, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
@@ -215,43 +162,83 @@ ggplot(p1_ncSN38_kegg_simplified,
 ### Reactome 
 
 ```{r}
-p1_ncSN38_reactome <- fgsea(pathways = reactome_df, 
-                 stats = p1_ncSN38,
+org38_p1_ncSN38_reactome <- fgsea(pathways = reactome_df, 
+                 stats = org38_p1_ncSN38,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p1_ncSN38_reactome)
+create_dt(org38_p1_ncSN38_reactome)
 ```
 
 ```{r}
-sigPathways <- p1_ncSN38_reactome[padj < 0.05]$pathway
-sigRes <- p1_ncSN38_reactome[p1_ncSN38_reactome$pathway %in% sigPathways, ]
+sigPathways <- org38_p1_ncSN38_reactome[padj < 0.05]$pathway
+sigRes <- org38_p1_ncSN38_reactome[org38_p1_ncSN38_reactome$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p1_ncSN38,
+                                           stats = org38_p1_ncSN38,
                                            pathways = reactome_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p1_ncSN38_reactome_simplified <- p1_ncSN38_reactome[p1_ncSN38_reactome$pathway %in% main_pathways, ]
+org38_p1_ncSN38_reactome_simplified <- org38_p1_ncSN38_reactome[org38_p1_ncSN38_reactome$pathway %in% main_pathways, ]
 
-create_dt(p1_ncSN38_reactome_simplified)
+create_dt(org38_p1_ncSN38_reactome_simplified)
 ```
 
 ```{r, fig.width=15}
-p1_ncSN38_reactome_simplified$theme <- pathway_theme_map(p1_ncSN38_reactome_simplified$pathway)
-p1_ncSN38_reactome_simplified <- p1_ncSN38_reactome_simplified %>%
+org38_p1_ncSN38_reactome_simplified$theme <- pathway_theme_map(org38_p1_ncSN38_reactome_simplified$pathway)
+org38_p1_ncSN38_reactome_simplified <- org38_p1_ncSN38_reactome_simplified %>%
   arrange(NES)
 
-ggplot(p1_ncSN38_reactome_simplified,
+ggplot(org38_p1_ncSN38_reactome_simplified,
        aes(x=pathway, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
   theme_bw()
 ```
 
+### HALLMARK
 
+```{r}
+org38_p1_ncSN38_hallmark <- fgsea(pathways = hallmark_df, 
+                 stats = org38_p1_ncSN38,
+                 scoreType = 'std',
+                 minSize = 10,
+                 maxSize = 500,
+                 nproc = 0)
+
+create_dt(org38_p1_ncSN38_hallmark)
+```
+
+```{r}
+sigPathways <- org38_p1_ncSN38_hallmark[padj < 0.05]$pathway
+sigRes <- org38_p1_ncSN38_hallmark[org38_p1_ncSN38_hallmark$pathway %in% sigPathways, ]
+
+main_pathways <- collapsePathways(sigRes,
+                                           stats = org38_p1_ncSN38,
+                                           pathways = hallmark_df)
+
+main_pathways <- main_pathways[["mainPathways"]]
+org38_p1_ncSN38_hallmark_simplified <- org38_p1_ncSN38_hallmark[org38_p1_ncSN38_hallmark$pathway %in% main_pathways, ]
+
+create_dt(org38_p1_ncSN38_hallmark_simplified)
+
+### format dataframe
+org38_p1_ncSN38_hallmark_simplified <- org38_p1_ncSN38_hallmark_simplified %>%
+  mutate(label= gsub("HALLMARK_", "", pathway)) %>%
+  arrange(padj)
+
+org38_p1_ncSN38_hallmark_simplified$theme <- pathway_theme_map(org38_p1_ncSN38_hallmark_simplified$pathway)
+```
+
+```{r, fig.width=10}
+ggplot(org38_p1_ncSN38_hallmark_simplified,
+       aes(x=label, y= NES, fill=theme)) +
+  geom_bar(stat='identity') +
+  coord_flip()+
+  theme_bw()
+```
 ## Plate 2 {.tabset}
 
 ```{r}
@@ -260,44 +247,44 @@ ggplot(p1_ncSN38_reactome_simplified,
 df <- read.csv('data/DEgenes/P2/ORG38_ncSN38vsDMSO.csv')
 df <- df %>%
   dplyr::rename(gene_symbol = X)
-head(df)
+
 
 ### calculate rankings 
-p2_ncSN38 <- sign(df$logFC)*(-log10(df$P.Value)) 
-names(p2_ncSN38) <- df$gene_symbol 
+org38_p2_ncSN38 <- sign(df$logFC)*(-log10(df$P.Value)) 
+names(org38_p2_ncSN38) <- df$gene_symbol 
 
 ### snSN38
 ### load DE results 
 df <- read.csv('data/DEgenes/P2/ORG38_snSN38vsDMSO.csv')
 df <- df %>%
   dplyr::rename(gene_symbol = X)
-head(df)
+
 
 ### calculate rankings 
-p2_snSN38 <- sign(df$logFC)*(-log10(df$P.Value)) 
-names(p2_snSN38) <- as.factor(df$gene_symbol)
+org38_p2_snSN38 <- sign(df$logFC)*(-log10(df$P.Value)) 
+names(org38_p2_snSN38) <- as.factor(df$gene_symbol)
 
 ### longSN38
 ### load DE results 
 df <- read.csv('data/DEgenes/P2/ORG38_longSN38.csv')
 df <- df %>%
   dplyr::rename(gene_symbol = X)
-head(df)
+
 
 ### calculate rankings 
-p2_longSN38 <- sign(df$logFC)*(-log10(df$P.Value)) 
-names(p2_longSN38) <- df$gene_symbol 
+org38_p2_longSN38 <- sign(df$logFC)*(-log10(df$P.Value)) 
+names(org38_p2_longSN38) <- df$gene_symbol 
 
 ### snDMSO
 ### load DE results 
 df <- read.csv('data/DEgenes/P2/ORG38_snDMSOvsDMSO.csv')
 df <- df %>%
   dplyr::rename(gene_symbol = X)
-head(df)
+
 
 ### calculate rankings 
-p2_snDMSO <- sign(df$logFC)*(-log10(df$P.Value)) 
-names(p2_snDMSO) <- df$gene_symbol 
+org38_p2_snDMSO <- sign(df$logFC)*(-log10(df$P.Value)) 
+names(org38_p2_snDMSO) <- df$gene_symbol 
 ```
 
 ### GO {.tabset}
@@ -305,43 +292,43 @@ names(p2_snDMSO) <- df$gene_symbol
 #### ncSN38 - ncDMSO
 
 ```{r}
-p2_ncSN38_go <- fgsea(pathways = go_df, 
-                 stats = p2_ncSN38,
+org38_p2_ncSN38_go <- fgsea(pathways = go_df, 
+                 stats = org38_p2_ncSN38,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p2_ncSN38_go)
+create_dt(org38_p2_ncSN38_go)
 ```
 
 ```{r}
-sigPathways <- p2_ncSN38_go[padj < 0.05]$pathway
-sigRes <- p2_ncSN38_go[p2_ncSN38_go$pathway %in% sigPathways, ]
+sigPathways <- org38_p2_ncSN38_go[padj < 0.05]$pathway
+sigRes <- org38_p2_ncSN38_go[org38_p2_ncSN38_go$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p2_ncSN38,
+                                           stats = org38_p2_ncSN38,
                                            pathways = go_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p2_ncSN38_go_simplified <- p2_ncSN38_go[p2_ncSN38_go$pathway %in% main_pathways, ]
+org38_p2_ncSN38_go_simplified <- org38_p2_ncSN38_go[org38_p2_ncSN38_go$pathway %in% main_pathways, ]
 
-create_dt(p2_ncSN38_go_simplified)
+create_dt(org38_p2_ncSN38_go_simplified)
 
 ### format dataframe
-p2_ncSN38_go_simplified$ONTOLOGY <- p2_ncSN38_go_simplified$pathway
+org38_p2_ncSN38_go_simplified$ONTOLOGY <- org38_p2_ncSN38_go_simplified$pathway
   
-p2_ncSN38_go_simplified <- p2_ncSN38_go_simplified %>%
-  mutate(ONTOLOGY = gsub('GO', '', p2_ncSN38_go_simplified$ONTOLOGY)) %>%
+org38_p2_ncSN38_go_simplified <- org38_p2_ncSN38_go_simplified %>%
+  mutate(ONTOLOGY = gsub('GO', '', org38_p2_ncSN38_go_simplified$ONTOLOGY)) %>%
   mutate(ONTOLOGY = substr(ONTOLOGY, 1,2)) %>%
   mutate(label= gsub("GOBP_|GOMF_|GOCC_|HP_", "", pathway)) %>%
   arrange(padj)
 
-p2_ncSN38_go_simplified$theme <- pathway_theme_map(p2_ncSN38_go_simplified$pathway)
+org38_p2_ncSN38_go_simplified$theme <- pathway_theme_map(org38_p2_ncSN38_go_simplified$pathway)
 ```
 
 ```{r, fig.width=20}
-ggplot(p2_ncSN38_go_simplified,
+ggplot(org38_p2_ncSN38_go_simplified,
        aes(x=label, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
@@ -352,43 +339,43 @@ ggplot(p2_ncSN38_go_simplified,
 #### snSN38-snDMSO
 
 ```{r}
-p2_snSN38_go <- fgsea(pathways = go_df, 
-                 stats = p2_snSN38,
+org38_p2_snSN38_go <- fgsea(pathways = go_df, 
+                 stats = org38_p2_snSN38,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p2_snSN38_go)
+create_dt(org38_p2_snSN38_go)
 ```
 
 ```{r}
-sigPathways <- p2_snSN38_go[padj < 0.05]$pathway
-sigRes <- p2_snSN38_go[p2_snSN38_go$pathway %in% sigPathways, ]
+sigPathways <- org38_p2_snSN38_go[padj < 0.05]$pathway
+sigRes <- org38_p2_snSN38_go[org38_p2_snSN38_go$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p2_snSN38,
+                                           stats = org38_p2_snSN38,
                                            pathways = go_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p2_snSN38_go_simplified <- p2_snSN38_go[p2_snSN38_go$pathway %in% main_pathways, ]
+org38_p2_snSN38_go_simplified <- org38_p2_snSN38_go[org38_p2_snSN38_go$pathway %in% main_pathways, ]
 
-create_dt(p2_snSN38_go_simplified)
+create_dt(org38_p2_snSN38_go_simplified)
 
 ### format dataframe
-p2_snSN38_go_simplified$ONTOLOGY <- p2_snSN38_go_simplified$pathway
+org38_p2_snSN38_go_simplified$ONTOLOGY <- org38_p2_snSN38_go_simplified$pathway
   
-p2_snSN38_go_simplified <- p2_snSN38_go_simplified %>%
-  mutate(ONTOLOGY = gsub('GO', '', p2_snSN38_go_simplified$ONTOLOGY)) %>%
+org38_p2_snSN38_go_simplified <- org38_p2_snSN38_go_simplified %>%
+  mutate(ONTOLOGY = gsub('GO', '', org38_p2_snSN38_go_simplified$ONTOLOGY)) %>%
   mutate(ONTOLOGY = substr(ONTOLOGY, 1,2)) %>%
   mutate(label= gsub("GOBP_|GOMF_|GOCC_|HP_", "", pathway)) %>%
   arrange(padj)
 
-p2_snSN38_go_simplified$theme <- pathway_theme_map(p2_snSN38_go_simplified$pathway)
+org38_p2_snSN38_go_simplified$theme <- pathway_theme_map(org38_p2_snSN38_go_simplified$pathway)
 ```
 
 ```{r, fig.width=20}
-ggplot(p2_snSN38_go_simplified,
+ggplot(org38_p2_snSN38_go_simplified,
        aes(x=label, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
@@ -399,43 +386,43 @@ ggplot(p2_snSN38_go_simplified,
 #### longSN38
 
 ```{r}
-p2_longSN38_go <- fgsea(pathways = go_df, 
-                 stats = p2_longSN38,
+org38_p2_longSN38_go <- fgsea(pathways = go_df, 
+                 stats = org38_p2_longSN38,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p2_longSN38_go)
+create_dt(org38_p2_longSN38_go)
 ```
 
 ```{r}
-sigPathways <- p2_longSN38_go[padj < 0.05]$pathway
-sigRes <- p2_longSN38_go[p2_longSN38_go$pathway %in% sigPathways, ]
+sigPathways <- org38_p2_longSN38_go[padj < 0.05]$pathway
+sigRes <- org38_p2_longSN38_go[org38_p2_longSN38_go$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p2_longSN38,
+                                           stats = org38_p2_longSN38,
                                            pathways = go_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p2_longSN38_go_simplified <- p2_longSN38_go[p2_longSN38_go$pathway %in% main_pathways, ]
+org38_p2_longSN38_go_simplified <- org38_p2_longSN38_go[org38_p2_longSN38_go$pathway %in% main_pathways, ]
 
-create_dt(p2_longSN38_go_simplified)
+create_dt(org38_p2_longSN38_go_simplified)
 
 ### format dataframe
-p2_longSN38_go_simplified$ONTOLOGY <- p2_longSN38_go_simplified$pathway
+org38_p2_longSN38_go_simplified$ONTOLOGY <- org38_p2_longSN38_go_simplified$pathway
   
-p2_longSN38_go_simplified <- p2_longSN38_go_simplified %>%
-  mutate(ONTOLOGY = gsub('GO', '', p2_longSN38_go_simplified$ONTOLOGY)) %>%
+org38_p2_longSN38_go_simplified <- org38_p2_longSN38_go_simplified %>%
+  mutate(ONTOLOGY = gsub('GO', '', org38_p2_longSN38_go_simplified$ONTOLOGY)) %>%
   mutate(ONTOLOGY = substr(ONTOLOGY, 1,2)) %>%
   mutate(label= gsub("GOBP_|GOMF_|GOCC_|HP_", "", pathway)) %>%
   arrange(padj)
 
-p2_longSN38_go_simplified$theme <- pathway_theme_map(p2_longSN38_go_simplified$pathway)
+org38_p2_longSN38_go_simplified$theme <- pathway_theme_map(org38_p2_longSN38_go_simplified$pathway)
 ```
 
 ```{r, fig.width=10}
-ggplot(p2_longSN38_go_simplified,
+ggplot(org38_p2_longSN38_go_simplified,
        aes(x=label, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
@@ -446,43 +433,43 @@ ggplot(p2_longSN38_go_simplified,
 #### snDMSO-ncDMSO
 
 ```{r}
-p2_snDMSO_go <- fgsea(pathways = go_df, 
-                 stats = p2_snDMSO,
+org38_p2_snDMSO_go <- fgsea(pathways = go_df, 
+                 stats = org38_p2_snDMSO,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p2_snDMSO_go)
+create_dt(org38_p2_snDMSO_go)
 ```
 
 ```{r}
-sigPathways <- p2_snDMSO_go[padj < 0.05]$pathway
-sigRes <- p2_snDMSO_go[p2_snDMSO_go$pathway %in% sigPathways, ]
+sigPathways <- org38_p2_snDMSO_go[padj < 0.05]$pathway
+sigRes <- org38_p2_snDMSO_go[org38_p2_snDMSO_go$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p2_snDMSO,
+                                           stats = org38_p2_snDMSO,
                                            pathways = go_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p2_snDMSO_go_simplified <- p2_snDMSO_go[p2_snDMSO_go$pathway %in% main_pathways, ]
+org38_p2_snDMSO_go_simplified <- org38_p2_snDMSO_go[org38_p2_snDMSO_go$pathway %in% main_pathways, ]
 
-create_dt(p2_snDMSO_go_simplified)
+create_dt(org38_p2_snDMSO_go_simplified)
 
 ### format dataframe
-p2_snDMSO_go_simplified$ONTOLOGY <- p2_snDMSO_go_simplified$pathway
+org38_p2_snDMSO_go_simplified$ONTOLOGY <- org38_p2_snDMSO_go_simplified$pathway
   
-p2_snDMSO_go_simplified <- p2_snDMSO_go_simplified %>%
-  mutate(ONTOLOGY = gsub('GO', '', p2_snDMSO_go_simplified$ONTOLOGY)) %>%
+org38_p2_snDMSO_go_simplified <- org38_p2_snDMSO_go_simplified %>%
+  mutate(ONTOLOGY = gsub('GO', '', org38_p2_snDMSO_go_simplified$ONTOLOGY)) %>%
   mutate(ONTOLOGY = substr(ONTOLOGY, 1,2)) %>%
   mutate(label= gsub("GOBP_|GOMF_|GOCC_|HP_", "", pathway)) %>%
   arrange(padj)
 
-p2_snDMSO_go_simplified$theme <- pathway_theme_map(p2_snDMSO_go_simplified$pathway)
+org38_p2_snDMSO_go_simplified$theme <- pathway_theme_map(org38_p2_snDMSO_go_simplified$pathway)
 ```
 
 ```{r, fig.width=10}
-ggplot(p2_snDMSO_go_simplified,
+ggplot(org38_p2_snDMSO_go_simplified,
        aes(x=label, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
@@ -495,34 +482,34 @@ ggplot(p2_snDMSO_go_simplified,
 #### ncSN38 - ncDMSO
 
 ```{r}
-p2_ncSN38_kegg <- fgsea(pathways = kegg_df, 
-                 stats = p2_ncSN38,
+org38_p2_ncSN38_kegg <- fgsea(pathways = kegg_df, 
+                 stats = org38_p2_ncSN38,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p2_ncSN38_kegg)
+create_dt(org38_p2_ncSN38_kegg)
 ```
 
 ```{r}
-sigPathways <- p2_ncSN38_kegg[padj < 0.05]$pathway
-sigRes <- p2_ncSN38_kegg[p2_ncSN38_kegg$pathway %in% sigPathways, ]
+sigPathways <- org38_p2_ncSN38_kegg[padj < 0.05]$pathway
+sigRes <- org38_p2_ncSN38_kegg[org38_p2_ncSN38_kegg$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p2_ncSN38,
+                                           stats = org38_p2_ncSN38,
                                            pathways = kegg_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p2_ncSN38_kegg_simplified <- p2_ncSN38_kegg[p2_ncSN38_kegg$pathway %in% main_pathways, ]
+org38_p2_ncSN38_kegg_simplified <- org38_p2_ncSN38_kegg[org38_p2_ncSN38_kegg$pathway %in% main_pathways, ]
 
-create_dt(p2_ncSN38_kegg_simplified)
+create_dt(org38_p2_ncSN38_kegg_simplified)
 
-p2_ncSN38_kegg_simplified$theme <- pathway_theme_map(p2_ncSN38_kegg_simplified$pathway)
+org38_p2_ncSN38_kegg_simplified$theme <- pathway_theme_map(org38_p2_ncSN38_kegg_simplified$pathway)
 ```
 
 ```{r, fig.width=10}
-ggplot(p2_ncSN38_kegg_simplified,
+ggplot(org38_p2_ncSN38_kegg_simplified,
        aes(x=pathway, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
@@ -532,34 +519,34 @@ ggplot(p2_ncSN38_kegg_simplified,
 #### snSN38-snDMSO
 
 ```{r}
-p2_snSN38_kegg <- fgsea(pathways = kegg_df, 
-                 stats = p2_snSN38,
+org38_p2_snSN38_kegg <- fgsea(pathways = kegg_df, 
+                 stats = org38_p2_snSN38,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p2_snSN38_kegg)
+create_dt(org38_p2_snSN38_kegg)
 ```
 
 ```{r}
-sigPathways <- p2_snSN38_kegg[padj < 0.05]$pathway
-sigRes <- p2_snSN38_kegg[p2_snSN38_kegg$pathway %in% sigPathways, ]
+sigPathways <- org38_p2_snSN38_kegg[padj < 0.05]$pathway
+sigRes <- org38_p2_snSN38_kegg[org38_p2_snSN38_kegg$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p2_snSN38,
+                                           stats = org38_p2_snSN38,
                                            pathways = kegg_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p2_snSN38_kegg_simplified <- p2_snSN38_kegg[p2_snSN38_kegg$pathway %in% main_pathways, ]
+org38_p2_snSN38_kegg_simplified <- org38_p2_snSN38_kegg[org38_p2_snSN38_kegg$pathway %in% main_pathways, ]
 
-create_dt(p2_snSN38_kegg_simplified)
+create_dt(org38_p2_snSN38_kegg_simplified)
 
-p2_snSN38_kegg_simplified$theme <- pathway_theme_map(p2_snSN38_kegg_simplified$pathway)
+org38_p2_snSN38_kegg_simplified$theme <- pathway_theme_map(org38_p2_snSN38_kegg_simplified$pathway)
 ```
 
 ```{r, fig.width=10, fig.height=3}
-ggplot(p2_snSN38_kegg_simplified,
+ggplot(org38_p2_snSN38_kegg_simplified,
        aes(x=pathway, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
@@ -569,34 +556,34 @@ ggplot(p2_snSN38_kegg_simplified,
 #### longSN38
 
 ```{r}
-p2_longSN38_kegg <- fgsea(pathways = kegg_df, 
-                 stats = p2_longSN38,
+org38_p2_longSN38_kegg <- fgsea(pathways = kegg_df, 
+                 stats = org38_p2_longSN38,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p2_longSN38_kegg)
+create_dt(org38_p2_longSN38_kegg)
 ```
 
 ```{r}
-sigPathways <- p2_longSN38_kegg[padj < 0.05]$pathway
-sigRes <- p2_longSN38_kegg[p2_longSN38_kegg$pathway %in% sigPathways, ]
+sigPathways <- org38_p2_longSN38_kegg[padj < 0.05]$pathway
+sigRes <- org38_p2_longSN38_kegg[org38_p2_longSN38_kegg$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p2_longSN38,
+                                           stats = org38_p2_longSN38,
                                            pathways = kegg_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p2_longSN38_kegg_simplified <- p2_longSN38_kegg[p2_longSN38_kegg$pathway %in% main_pathways, ]
+org38_p2_longSN38_kegg_simplified <- org38_p2_longSN38_kegg[org38_p2_longSN38_kegg$pathway %in% main_pathways, ]
 
-create_dt(p2_longSN38_kegg_simplified)
+create_dt(org38_p2_longSN38_kegg_simplified)
 
-p2_longSN38_kegg_simplified$theme <- pathway_theme_map(p2_longSN38_kegg_simplified$pathway)
+org38_p2_longSN38_kegg_simplified$theme <- pathway_theme_map(org38_p2_longSN38_kegg_simplified$pathway)
 ```
 
 ```{r, fig.width=10, fig.height=3}
-ggplot(p2_longSN38_kegg_simplified,
+ggplot(org38_p2_longSN38_kegg_simplified,
        aes(x=pathway, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
@@ -606,34 +593,34 @@ ggplot(p2_longSN38_kegg_simplified,
 #### snDMSO-ncDMSO
 
 ```{r}
-p2_snDMSO_kegg <- fgsea(pathways = kegg_df, 
-                 stats = p2_snDMSO,
+org38_p2_snDMSO_kegg <- fgsea(pathways = kegg_df, 
+                 stats = org38_p2_snDMSO,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p2_snDMSO_kegg)
+create_dt(org38_p2_snDMSO_kegg)
 ```
 
 ```{r}
-sigPathways <- p2_snDMSO_kegg[padj < 0.05]$pathway
-sigRes <- p2_snDMSO_kegg[p2_snDMSO_kegg$pathway %in% sigPathways, ]
+sigPathways <- org38_p2_snDMSO_kegg[padj < 0.05]$pathway
+sigRes <- org38_p2_snDMSO_kegg[org38_p2_snDMSO_kegg$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p2_snDMSO,
+                                           stats = org38_p2_snDMSO,
                                            pathways = kegg_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p2_snDMSO_kegg_simplified <- p2_snDMSO_kegg[p2_snDMSO_kegg$pathway %in% main_pathways, ]
+org38_p2_snDMSO_kegg_simplified <- org38_p2_snDMSO_kegg[org38_p2_snDMSO_kegg$pathway %in% main_pathways, ]
 
-create_dt(p2_snDMSO_kegg_simplified)
+create_dt(org38_p2_snDMSO_kegg_simplified)
 
-p2_snDMSO_kegg_simplified$theme <- pathway_theme_map(p2_snDMSO_kegg_simplified$pathway)
+org38_p2_snDMSO_kegg_simplified$theme <- pathway_theme_map(org38_p2_snDMSO_kegg_simplified$pathway)
 ```
 
 ```{r, fig.width=20}
-ggplot(p2_snDMSO_kegg_simplified,
+ggplot(org38_p2_snDMSO_kegg_simplified,
        aes(x=pathway, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
@@ -645,34 +632,34 @@ ggplot(p2_snDMSO_kegg_simplified,
 #### ncSN38 - ncDMSO
 
 ```{r}
-p2_ncSN38_reactome <- fgsea(pathways = reactome_df, 
-                 stats = p2_ncSN38,
+org38_p2_ncSN38_reactome <- fgsea(pathways = reactome_df, 
+                 stats = org38_p2_ncSN38,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p2_ncSN38_reactome)
+create_dt(org38_p2_ncSN38_reactome)
 ```
 
 ```{r}
-sigPathways <- p2_ncSN38_reactome[padj < 0.05]$pathway
-sigRes <- p2_ncSN38_reactome[p2_ncSN38_reactome$pathway %in% sigPathways, ]
+sigPathways <- org38_p2_ncSN38_reactome[padj < 0.05]$pathway
+sigRes <- org38_p2_ncSN38_reactome[org38_p2_ncSN38_reactome$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p2_ncSN38,
+                                           stats = org38_p2_ncSN38,
                                            pathways = reactome_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p2_ncSN38_reactome_simplified <- p2_ncSN38_reactome[p2_ncSN38_reactome$pathway %in% main_pathways, ]
+org38_p2_ncSN38_reactome_simplified <- org38_p2_ncSN38_reactome[org38_p2_ncSN38_reactome$pathway %in% main_pathways, ]
 
-create_dt(p2_ncSN38_reactome_simplified)
+create_dt(org38_p2_ncSN38_reactome_simplified)
 ```
 
 ```{r, fig.width=15}
-p2_ncSN38_reactome_simplified$theme <- pathway_theme_map(p2_ncSN38_reactome_simplified$pathway)
+org38_p2_ncSN38_reactome_simplified$theme <- pathway_theme_map(org38_p2_ncSN38_reactome_simplified$pathway)
 
-ggplot(p2_ncSN38_reactome_simplified,
+ggplot(org38_p2_ncSN38_reactome_simplified,
        aes(x=pathway, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
@@ -682,34 +669,34 @@ ggplot(p2_ncSN38_reactome_simplified,
 #### snSN38-snDMSO
 
 ```{r}
-p2_snSN38_reactome <- fgsea(pathways = reactome_df, 
-                 stats = p2_snSN38,
+org38_p2_snSN38_reactome <- fgsea(pathways = reactome_df, 
+                 stats = org38_p2_snSN38,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p2_snSN38_reactome)
+create_dt(org38_p2_snSN38_reactome)
 ```
 
 ```{r}
-sigPathways <- p2_snSN38_reactome[padj < 0.05]$pathway
-sigRes <- p2_snSN38_reactome[p2_snSN38_reactome$pathway %in% sigPathways, ]
+sigPathways <- org38_p2_snSN38_reactome[padj < 0.05]$pathway
+sigRes <- org38_p2_snSN38_reactome[org38_p2_snSN38_reactome$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p2_snSN38,
+                                           stats = org38_p2_snSN38,
                                            pathways = reactome_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p2_snSN38_reactome_simplified <- p2_snSN38_reactome[p2_snSN38_reactome$pathway %in% main_pathways, ]
+org38_p2_snSN38_reactome_simplified <- org38_p2_snSN38_reactome[org38_p2_snSN38_reactome$pathway %in% main_pathways, ]
 
-create_dt(p2_snSN38_reactome_simplified)
+create_dt(org38_p2_snSN38_reactome_simplified)
 ```
 
 ```{r, fig.width=15}
-p2_snSN38_reactome_simplified$theme <- pathway_theme_map(p2_snSN38_reactome_simplified$pathway)
+org38_p2_snSN38_reactome_simplified$theme <- pathway_theme_map(org38_p2_snSN38_reactome_simplified$pathway)
 
-ggplot(p2_snSN38_reactome_simplified,
+ggplot(org38_p2_snSN38_reactome_simplified,
        aes(x=pathway, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
@@ -719,34 +706,34 @@ ggplot(p2_snSN38_reactome_simplified,
 #### longSN38
 
 ```{r}
-p2_longSN38_reactome <- fgsea(pathways = reactome_df, 
-                 stats = p2_longSN38,
+org38_p2_longSN38_reactome <- fgsea(pathways = reactome_df, 
+                 stats = org38_p2_longSN38,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p2_longSN38_reactome)
+create_dt(org38_p2_longSN38_reactome)
 ```
 
 ```{r}
-sigPathways <- p2_longSN38_reactome[padj < 0.05]$pathway
-sigRes <- p2_longSN38_reactome[p2_longSN38_reactome$pathway %in% sigPathways, ]
+sigPathways <- org38_p2_longSN38_reactome[padj < 0.05]$pathway
+sigRes <- org38_p2_longSN38_reactome[org38_p2_longSN38_reactome$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p2_longSN38,
+                                           stats = org38_p2_longSN38,
                                            pathways = reactome_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p2_longSN38_reactome_simplified <- p2_longSN38_reactome[p2_longSN38_reactome$pathway %in% main_pathways, ]
+org38_p2_longSN38_reactome_simplified <- org38_p2_longSN38_reactome[org38_p2_longSN38_reactome$pathway %in% main_pathways, ]
 
-create_dt(p2_longSN38_reactome_simplified)
+create_dt(org38_p2_longSN38_reactome_simplified)
 ```
 
 ```{r, fig.width=15}
-p2_longSN38_reactome_simplified$theme <- pathway_theme_map(p2_longSN38_reactome_simplified$pathway)
+org38_p2_longSN38_reactome_simplified$theme <- pathway_theme_map(org38_p2_longSN38_reactome_simplified$pathway)
 
-ggplot(p2_longSN38_reactome_simplified,
+ggplot(org38_p2_longSN38_reactome_simplified,
        aes(x=pathway, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
@@ -756,40 +743,209 @@ ggplot(p2_longSN38_reactome_simplified,
 #### snDMSO-ncDMSO
 
 ```{r}
-p2_snDMSO_reactome <- fgsea(pathways = reactome_df, 
-                 stats = p2_snDMSO,
+org38_p2_snDMSO_reactome <- fgsea(pathways = reactome_df, 
+                 stats = org38_p2_snDMSO,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p2_snDMSO_reactome)
+create_dt(org38_p2_snDMSO_reactome)
 ```
 
 ```{r}
-sigPathways <- p2_snDMSO_reactome[padj < 0.05]$pathway
-sigRes <- p2_snDMSO_reactome[p2_snDMSO_reactome$pathway %in% sigPathways, ]
+sigPathways <- org38_p2_snDMSO_reactome[padj < 0.05]$pathway
+sigRes <- org38_p2_snDMSO_reactome[org38_p2_snDMSO_reactome$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p2_snDMSO,
+                                           stats = org38_p2_snDMSO,
                                            pathways = reactome_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p2_snDMSO_reactome_simplified <- p2_snDMSO_reactome[p2_snDMSO_reactome$pathway %in% main_pathways, ]
+org38_p2_snDMSO_reactome_simplified <- org38_p2_snDMSO_reactome[org38_p2_snDMSO_reactome$pathway %in% main_pathways, ]
 
-create_dt(p2_snDMSO_reactome_simplified)
+create_dt(org38_p2_snDMSO_reactome_simplified)
 ```
 
 ```{r, fig.width=15}
-p2_snDMSO_reactome_simplified$theme <- pathway_theme_map(p2_snDMSO_reactome_simplified$pathway)
+org38_p2_snDMSO_reactome_simplified$theme <- pathway_theme_map(org38_p2_snDMSO_reactome_simplified$pathway)
 
-ggplot(p2_snDMSO_reactome_simplified,
+ggplot(org38_p2_snDMSO_reactome_simplified,
        aes(x=pathway, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
   theme_bw()
 ```
 
+### HALLMARK {.tabset}
+
+#### ncSN38 - ncDMSO
+
+```{r}
+org38_p2_ncSN38_hallmark <- fgsea(pathways = hallmark_df, 
+                 stats = org38_p2_ncSN38,
+                 scoreType = 'std',
+                 minSize = 10,
+                 maxSize = 500,
+                 nproc = 0)
+
+create_dt(org38_p2_ncSN38_hallmark)
+```
+
+```{r}
+sigPathways <- org38_p2_ncSN38_hallmark[padj < 0.05]$pathway
+sigRes <- org38_p2_ncSN38_hallmark[org38_p2_ncSN38_hallmark$pathway %in% sigPathways, ]
+
+main_pathways <- collapsePathways(sigRes,
+                                           stats = org38_p2_ncSN38,
+                                           pathways = hallmark_df)
+
+main_pathways <- main_pathways[["mainPathways"]]
+org38_p2_ncSN38_hallmark_simplified <- org38_p2_ncSN38_hallmark[org38_p2_ncSN38_hallmark$pathway %in% main_pathways, ]
+
+create_dt(org38_p2_ncSN38_hallmark_simplified)
+```
+
+```{r, fig.width=15}
+### format dataframe
+org38_p2_ncSN38_hallmark_simplified <- org38_p2_ncSN38_hallmark_simplified %>%
+  mutate(label= gsub("HALLMARK_", "", pathway)) %>%
+  arrange(padj)
+
+org38_p2_ncSN38_hallmark_simplified$theme <- pathway_theme_map(org38_p2_ncSN38_hallmark_simplified$pathway)
+
+ggplot(org38_p2_ncSN38_hallmark_simplified,
+       aes(x=label, y= NES, fill=theme)) +
+  geom_bar(stat='identity') +
+  coord_flip()+
+  theme_bw()
+```
+
+#### snSN38-snDMSO
+
+```{r}
+org38_p2_snSN38_hallmark <- fgsea(pathways = hallmark_df, 
+                 stats = org38_p2_snSN38,
+                 scoreType = 'std',
+                 minSize = 10,
+                 maxSize = 500,
+                 nproc = 0)
+
+create_dt(org38_p2_snSN38_hallmark)
+```
+
+```{r}
+sigPathways <- org38_p2_snSN38_hallmark[padj < 0.05]$pathway
+sigRes <- org38_p2_snSN38_hallmark[org38_p2_snSN38_hallmark$pathway %in% sigPathways, ]
+
+main_pathways <- collapsePathways(sigRes,
+                                           stats = org38_p2_snSN38,
+                                           pathways = hallmark_df)
+
+main_pathways <- main_pathways[["mainPathways"]]
+org38_p2_snSN38_hallmark_simplified <- org38_p2_snSN38_hallmark[org38_p2_snSN38_hallmark$pathway %in% main_pathways, ]
+
+create_dt(org38_p2_snSN38_hallmark_simplified)
+```
+
+```{r, fig.width=15}
+### format dataframe
+org38_p2_snSN38_hallmark_simplified <- org38_p2_snSN38_hallmark_simplified %>%
+  mutate(label= gsub("HALLMARK_", "", pathway)) %>%
+  arrange(padj)
+
+org38_p2_snSN38_hallmark_simplified$theme <- pathway_theme_map(org38_p2_snSN38_hallmark_simplified$pathway)
+
+ggplot(org38_p2_snSN38_hallmark_simplified,
+       aes(x=label, y= NES, fill=theme)) +
+  geom_bar(stat='identity') +
+  coord_flip()+
+  theme_bw()
+```
+
+#### longSN38
+
+```{r}
+org38_p2_longSN38_hallmark <- fgsea(pathways = hallmark_df, 
+                 stats = org38_p2_longSN38,
+                 scoreType = 'std',
+                 minSize = 10,
+                 maxSize = 500,
+                 nproc = 0)
+
+create_dt(org38_p2_longSN38_hallmark)
+```
+
+```{r}
+sigPathways <- org38_p2_longSN38_hallmark[padj < 0.05]$pathway
+sigRes <- org38_p2_longSN38_hallmark[org38_p2_longSN38_hallmark$pathway %in% sigPathways, ]
+
+main_pathways <- collapsePathways(sigRes,
+                                           stats = org38_p2_longSN38,
+                                           pathways = hallmark_df)
+
+main_pathways <- main_pathways[["mainPathways"]]
+org38_p2_longSN38_hallmark_simplified <- org38_p2_longSN38_hallmark[org38_p2_longSN38_hallmark$pathway %in% main_pathways, ]
+
+create_dt(org38_p2_longSN38_hallmark_simplified)
+```
+
+```{r, fig.width=15}
+### format dataframe
+org38_p2_longSN38_hallmark_simplified <- org38_p2_longSN38_hallmark_simplified %>%
+  mutate(label= gsub("HALLMARK_", "", pathway)) %>%
+  arrange(padj)
+
+org38_p2_longSN38_hallmark_simplified$theme <- pathway_theme_map(org38_p2_longSN38_hallmark_simplified$pathway)
+
+ggplot(org38_p2_longSN38_hallmark_simplified,
+       aes(x=label, y= NES, fill=theme)) +
+  geom_bar(stat='identity') +
+  coord_flip()+
+  theme_bw()
+```
+
+#### snDMSO-ncDMSO
+
+```{r}
+org38_p2_snDMSO_hallmark <- fgsea(pathways = hallmark_df, 
+                 stats = org38_p2_snDMSO,
+                 scoreType = 'std',
+                 minSize = 10,
+                 maxSize = 500,
+                 nproc = 0)
+
+create_dt(org38_p2_snDMSO_hallmark)
+```
+
+```{r}
+sigPathways <- org38_p2_snDMSO_hallmark[padj < 0.05]$pathway
+sigRes <- org38_p2_snDMSO_hallmark[org38_p2_snDMSO_hallmark$pathway %in% sigPathways, ]
+
+main_pathways <- collapsePathways(sigRes,
+                                           stats = org38_p2_snDMSO,
+                                           pathways = hallmark_df)
+
+main_pathways <- main_pathways[["mainPathways"]]
+org38_p2_snDMSO_hallmark_simplified <- org38_p2_snDMSO_hallmark[org38_p2_snDMSO_hallmark$pathway %in% main_pathways, ]
+
+create_dt(org38_p2_snDMSO_hallmark_simplified)
+```
+
+```{r, fig.width=15}
+### format dataframe
+org38_p2_snDMSO_hallmark_simplified <- org38_p2_snDMSO_hallmark_simplified %>%
+  mutate(label= gsub("HALLMARK_", "", pathway)) %>%
+  arrange(padj)
+
+org38_p2_snDMSO_hallmark_simplified$theme <- pathway_theme_map(org38_p2_snDMSO_hallmark_simplified$pathway)
+
+ggplot(org38_p2_snDMSO_hallmark_simplified,
+       aes(x=label, y= NES, fill=theme)) +
+  geom_bar(stat='identity') +
+  coord_flip()+
+  theme_bw()
+```
 ## Plate 3 {.tabset}
 
 ```{r}
@@ -798,44 +954,44 @@ ggplot(p2_snDMSO_reactome_simplified,
 df <- read.csv('data/DEgenes/P3/ORG38_ncSN38vsDMSO.csv')
 df <- df %>%
   dplyr::rename(gene_symbol = X)
-head(df)
+
 
 ### calculate rankings 
-p3_ncSN38 <- sign(df$logFC)*(-log10(df$P.Value)) 
-names(p3_ncSN38) <- df$gene_symbol 
+org38_p3_ncSN38 <- sign(df$logFC)*(-log10(df$P.Value)) 
+names(org38_p3_ncSN38) <- df$gene_symbol 
 
 ### snSN38
 ### load DE results 
 df <- read.csv('data/DEgenes/P3/ORG38_snSN38vsDMSO.csv')
 df <- df %>%
   dplyr::rename(gene_symbol = X)
-head(df)
+
 
 ### calculate rankings 
-p3_snSN38 <- sign(df$logFC)*(-log10(df$P.Value)) 
-names(p3_snSN38) <- df$gene_symbol 
+org38_p3_snSN38 <- sign(df$logFC)*(-log10(df$P.Value)) 
+names(org38_p3_snSN38) <- df$gene_symbol 
 
 ### longSN38
 ### load DE results 
 df <- read.csv('data/DEgenes/P3/ORG38_longSN38.csv')
 df <- df %>%
   dplyr::rename(gene_symbol = X)
-head(df)
+
 
 ### calculate rankings 
-p3_longSN38 <- sign(df$logFC)*(-log10(df$P.Value)) 
-names(p3_longSN38) <- df$gene_symbol 
+org38_p3_longSN38 <- sign(df$logFC)*(-log10(df$P.Value)) 
+names(org38_p3_longSN38) <- df$gene_symbol 
 
 ### snDMSO
 ### load DE results 
 df <- read.csv('data/DEgenes/P3/ORG38_snDMSOvsDMSO.csv')
 df <- df %>%
   dplyr::rename(gene_symbol = X)
-head(df)
+
 
 ### calculate rankings 
-p3_snDMSO <- sign(df$logFC)*(-log10(df$P.Value)) 
-names(p3_snDMSO) <- df$gene_symbol 
+org38_p3_snDMSO <- sign(df$logFC)*(-log10(df$P.Value)) 
+names(org38_p3_snDMSO) <- df$gene_symbol 
 ```
 
 ### GO {.tabset}
@@ -843,43 +999,43 @@ names(p3_snDMSO) <- df$gene_symbol
 #### ncSN38 - ncDMSO
 
 ```{r}
-p3_ncSN38_go <- fgsea(pathways = go_df, 
-                 stats = p3_ncSN38,
+org38_p3_ncSN38_go <- fgsea(pathways = go_df, 
+                 stats = org38_p3_ncSN38,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p3_ncSN38_go)
+create_dt(org38_p3_ncSN38_go)
 ```
 
 ```{r}
-sigPathways <- p3_ncSN38_go[padj < 0.05]$pathway
-sigRes <- p3_ncSN38_go[p3_ncSN38_go$pathway %in% sigPathways, ]
+sigPathways <- org38_p3_ncSN38_go[padj < 0.05]$pathway
+sigRes <- org38_p3_ncSN38_go[org38_p3_ncSN38_go$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p3_ncSN38,
+                                           stats = org38_p3_ncSN38,
                                            pathways = go_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p3_ncSN38_go_simplified <- p3_ncSN38_go[p3_ncSN38_go$pathway %in% main_pathways, ]
+org38_p3_ncSN38_go_simplified <- org38_p3_ncSN38_go[org38_p3_ncSN38_go$pathway %in% main_pathways, ]
 
-create_dt(p3_ncSN38_go_simplified)
+create_dt(org38_p3_ncSN38_go_simplified)
 
 ### format dataframe
-p3_ncSN38_go_simplified$ONTOLOGY <- p3_ncSN38_go_simplified$pathway
+org38_p3_ncSN38_go_simplified$ONTOLOGY <- org38_p3_ncSN38_go_simplified$pathway
   
-p3_ncSN38_go_simplified <- p3_ncSN38_go_simplified %>%
-  mutate(ONTOLOGY = gsub('GO', '', p3_ncSN38_go_simplified$ONTOLOGY)) %>%
+org38_p3_ncSN38_go_simplified <- org38_p3_ncSN38_go_simplified %>%
+  mutate(ONTOLOGY = gsub('GO', '', org38_p3_ncSN38_go_simplified$ONTOLOGY)) %>%
   mutate(ONTOLOGY = substr(ONTOLOGY, 1,2)) %>%
   mutate(label= gsub("GOBP_|GOMF_|GOCC_|HP_", "", pathway)) %>%
   arrange(padj)
 
-p3_ncSN38_go_simplified$theme <- pathway_theme_map(p3_ncSN38_go_simplified$pathway)
+org38_p3_ncSN38_go_simplified$theme <- pathway_theme_map(org38_p3_ncSN38_go_simplified$pathway)
 ```
 
 ```{r, fig.width=10}
-ggplot(p3_ncSN38_go_simplified[1:40],
+ggplot(org38_p3_ncSN38_go_simplified[1:40],
        aes(x=label, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
@@ -890,43 +1046,43 @@ ggplot(p3_ncSN38_go_simplified[1:40],
 #### snSN38-snDMSO
 
 ```{r}
-p3_snSN38_go <- fgsea(pathways = go_df, 
-                 stats = p3_snSN38,
+org38_p3_snSN38_go <- fgsea(pathways = go_df, 
+                 stats = org38_p3_snSN38,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p3_snSN38_go)
+create_dt(org38_p3_snSN38_go)
 ```
 
 ```{r}
-sigPathways <- p3_snSN38_go[padj < 0.05]$pathway
-sigRes <- p3_snSN38_go[p3_snSN38_go$pathway %in% sigPathways, ]
+sigPathways <- org38_p3_snSN38_go[padj < 0.05]$pathway
+sigRes <- org38_p3_snSN38_go[org38_p3_snSN38_go$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p3_snSN38,
+                                           stats = org38_p3_snSN38,
                                            pathways = go_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p3_snSN38_go_simplified <- p3_snSN38_go[p3_snSN38_go$pathway %in% main_pathways, ]
+org38_p3_snSN38_go_simplified <- org38_p3_snSN38_go[org38_p3_snSN38_go$pathway %in% main_pathways, ]
 
-create_dt(p3_snSN38_go_simplified)
+create_dt(org38_p3_snSN38_go_simplified)
 
 ### format dataframe
-p3_snSN38_go_simplified$ONTOLOGY <- p3_snSN38_go_simplified$pathway
+org38_p3_snSN38_go_simplified$ONTOLOGY <- org38_p3_snSN38_go_simplified$pathway
   
-p3_snSN38_go_simplified <- p3_snSN38_go_simplified %>%
-  mutate(ONTOLOGY = gsub('GO', '', p3_snSN38_go_simplified$ONTOLOGY)) %>%
+org38_p3_snSN38_go_simplified <- org38_p3_snSN38_go_simplified %>%
+  mutate(ONTOLOGY = gsub('GO', '', org38_p3_snSN38_go_simplified$ONTOLOGY)) %>%
   mutate(ONTOLOGY = substr(ONTOLOGY, 1,2)) %>%
   mutate(label= gsub("GOBP_|GOMF_|GOCC_|HP_", "", pathway)) %>%
   arrange(padj)
 
-p3_snSN38_go_simplified$theme <- pathway_theme_map(p3_snSN38_go_simplified$pathway)
+org38_p3_snSN38_go_simplified$theme <- pathway_theme_map(org38_p3_snSN38_go_simplified$pathway)
 ```
 
 ```{r, fig.width=10}
-ggplot(p3_snSN38_go_simplified[1:40],
+ggplot(org38_p3_snSN38_go_simplified[1:40],
        aes(x=label, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
@@ -937,43 +1093,43 @@ ggplot(p3_snSN38_go_simplified[1:40],
 #### longSN38
 
 ```{r}
-p3_longSN38_go <- fgsea(pathways = go_df, 
-                 stats = p3_longSN38,
+org38_p3_longSN38_go <- fgsea(pathways = go_df, 
+                 stats = org38_p3_longSN38,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p3_longSN38_go)
+create_dt(org38_p3_longSN38_go)
 ```
 
 ```{r}
-sigPathways <- p3_longSN38_go[padj < 0.05]$pathway
-sigRes <- p3_longSN38_go[p3_longSN38_go$pathway %in% sigPathways, ]
+sigPathways <- org38_p3_longSN38_go[padj < 0.05]$pathway
+sigRes <- org38_p3_longSN38_go[org38_p3_longSN38_go$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p3_longSN38,
+                                           stats = org38_p3_longSN38,
                                            pathways = go_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p3_longSN38_go_simplified <- p3_longSN38_go[p3_longSN38_go$pathway %in% main_pathways, ]
+org38_p3_longSN38_go_simplified <- org38_p3_longSN38_go[org38_p3_longSN38_go$pathway %in% main_pathways, ]
 
-create_dt(p3_longSN38_go_simplified)
+create_dt(org38_p3_longSN38_go_simplified)
 
 ### format dataframe
-p3_longSN38_go_simplified$ONTOLOGY <- p3_longSN38_go_simplified$pathway
+org38_p3_longSN38_go_simplified$ONTOLOGY <- org38_p3_longSN38_go_simplified$pathway
   
-p3_longSN38_go_simplified <- p3_longSN38_go_simplified %>%
-  mutate(ONTOLOGY = gsub('GO', '', p3_longSN38_go_simplified$ONTOLOGY)) %>%
+org38_p3_longSN38_go_simplified <- org38_p3_longSN38_go_simplified %>%
+  mutate(ONTOLOGY = gsub('GO', '', org38_p3_longSN38_go_simplified$ONTOLOGY)) %>%
   mutate(ONTOLOGY = substr(ONTOLOGY, 1,2)) %>%
   mutate(label= gsub("GOBP_|GOMF_|GOCC_|HP_", "", pathway)) %>%
   arrange(padj)
 
-p3_longSN38_go_simplified$theme <- pathway_theme_map(p3_longSN38_go_simplified$pathway)
+org38_p3_longSN38_go_simplified$theme <- pathway_theme_map(org38_p3_longSN38_go_simplified$pathway)
 ```
 
 ```{r, fig.width=10}
-ggplot(p3_longSN38_go_simplified[1:40],
+ggplot(org38_p3_longSN38_go_simplified[1:40],
        aes(x=label, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
@@ -984,43 +1140,43 @@ ggplot(p3_longSN38_go_simplified[1:40],
 #### snDMSO-ncDMSO
 
 ```{r}
-p3_snDMSO_go <- fgsea(pathways = go_df, 
-                 stats = p3_snDMSO,
+org38_p3_snDMSO_go <- fgsea(pathways = go_df, 
+                 stats = org38_p3_snDMSO,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p3_snDMSO_go)
+create_dt(org38_p3_snDMSO_go)
 ```
 
 ```{r}
-sigPathways <- p3_snDMSO_go[padj < 0.05]$pathway
-sigRes <- p3_snDMSO_go[p3_snDMSO_go$pathway %in% sigPathways, ]
+sigPathways <- org38_p3_snDMSO_go[padj < 0.05]$pathway
+sigRes <- org38_p3_snDMSO_go[org38_p3_snDMSO_go$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p3_snDMSO,
+                                           stats = org38_p3_snDMSO,
                                            pathways = go_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p3_snDMSO_go_simplified <- p3_snDMSO_go[p3_snDMSO_go$pathway %in% main_pathways, ]
+org38_p3_snDMSO_go_simplified <- org38_p3_snDMSO_go[org38_p3_snDMSO_go$pathway %in% main_pathways, ]
 
-create_dt(p3_snDMSO_go_simplified)
+create_dt(org38_p3_snDMSO_go_simplified)
 
 ### format dataframe
-p3_snDMSO_go_simplified$ONTOLOGY <- p3_snDMSO_go_simplified$pathway
+org38_p3_snDMSO_go_simplified$ONTOLOGY <- org38_p3_snDMSO_go_simplified$pathway
   
-p3_snDMSO_go_simplified <- p3_snDMSO_go_simplified %>%
-  mutate(ONTOLOGY = gsub('GO', '', p3_snDMSO_go_simplified$ONTOLOGY)) %>%
+org38_p3_snDMSO_go_simplified <- org38_p3_snDMSO_go_simplified %>%
+  mutate(ONTOLOGY = gsub('GO', '', org38_p3_snDMSO_go_simplified$ONTOLOGY)) %>%
   mutate(ONTOLOGY = substr(ONTOLOGY, 1,2)) %>%
   mutate(label= gsub("GOBP_|GOMF_|GOCC_|HP_", "", pathway)) %>%
   arrange(padj)
 
-p3_snDMSO_go_simplified$theme <- pathway_theme_map(p3_snDMSO_go_simplified$pathway)
+org38_p3_snDMSO_go_simplified$theme <- pathway_theme_map(org38_p3_snDMSO_go_simplified$pathway)
 ```
 
 ```{r, fig.width=10}
-ggplot(p3_snDMSO_go_simplified,
+ggplot(org38_p3_snDMSO_go_simplified,
        aes(x=label, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
@@ -1033,34 +1189,34 @@ ggplot(p3_snDMSO_go_simplified,
 #### ncSN38 - ncDMSO
 
 ```{r}
-p3_ncSN38_kegg <- fgsea(pathways = kegg_df, 
-                 stats = p3_ncSN38,
+org38_p3_ncSN38_kegg <- fgsea(pathways = kegg_df, 
+                 stats = org38_p3_ncSN38,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p3_ncSN38_kegg)
+create_dt(org38_p3_ncSN38_kegg)
 ```
 
 ```{r}
-sigPathways <- p3_ncSN38_kegg[padj < 0.05]$pathway
-sigRes <- p3_ncSN38_kegg[p3_ncSN38_kegg$pathway %in% sigPathways, ]
+sigPathways <- org38_p3_ncSN38_kegg[padj < 0.05]$pathway
+sigRes <- org38_p3_ncSN38_kegg[org38_p3_ncSN38_kegg$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p3_ncSN38,
+                                           stats = org38_p3_ncSN38,
                                            pathways = kegg_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p3_ncSN38_kegg_simplified <- p3_ncSN38_kegg[p3_ncSN38_kegg$pathway %in% main_pathways, ]
+org38_p3_ncSN38_kegg_simplified <- org38_p3_ncSN38_kegg[org38_p3_ncSN38_kegg$pathway %in% main_pathways, ]
 
-create_dt(p3_ncSN38_kegg_simplified)
+create_dt(org38_p3_ncSN38_kegg_simplified)
 
-p3_ncSN38_kegg_simplified$theme <- pathway_theme_map(p3_ncSN38_kegg_simplified$pathway)
+org38_p3_ncSN38_kegg_simplified$theme <- pathway_theme_map(org38_p3_ncSN38_kegg_simplified$pathway)
 ```
 
 ```{r, fig.width=20}
-ggplot(p3_ncSN38_kegg_simplified,
+ggplot(org38_p3_ncSN38_kegg_simplified,
        aes(x=pathway, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
@@ -1070,34 +1226,34 @@ ggplot(p3_ncSN38_kegg_simplified,
 #### snSN38-snDMSO
 
 ```{r}
-p3_snSN38_kegg <- fgsea(pathways = kegg_df, 
-                 stats = p3_snSN38,
+org38_p3_snSN38_kegg <- fgsea(pathways = kegg_df, 
+                 stats = org38_p3_snSN38,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p3_snSN38_kegg)
+create_dt(org38_p3_snSN38_kegg)
 ```
 
 ```{r}
-sigPathways <- p3_snSN38_kegg[padj < 0.05]$pathway
-sigRes <- p3_snSN38_kegg[p3_snSN38_kegg$pathway %in% sigPathways, ]
+sigPathways <- org38_p3_snSN38_kegg[padj < 0.05]$pathway
+sigRes <- org38_p3_snSN38_kegg[org38_p3_snSN38_kegg$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p3_snSN38,
+                                           stats = org38_p3_snSN38,
                                            pathways = kegg_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p3_snSN38_kegg_simplified <- p3_snSN38_kegg[p3_snSN38_kegg$pathway %in% main_pathways, ]
+org38_p3_snSN38_kegg_simplified <- org38_p3_snSN38_kegg[org38_p3_snSN38_kegg$pathway %in% main_pathways, ]
 
-create_dt(p3_snSN38_kegg_simplified)
+create_dt(org38_p3_snSN38_kegg_simplified)
 
-p3_snSN38_kegg_simplified$theme <- pathway_theme_map(p3_snSN38_kegg_simplified$pathway)
+org38_p3_snSN38_kegg_simplified$theme <- pathway_theme_map(org38_p3_snSN38_kegg_simplified$pathway)
 ```
 
 ```{r, fig.width=10}
-ggplot(p3_snSN38_kegg_simplified,
+ggplot(org38_p3_snSN38_kegg_simplified,
        aes(x=pathway, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
@@ -1107,34 +1263,34 @@ ggplot(p3_snSN38_kegg_simplified,
 #### longSN38
 
 ```{r}
-p3_longSN38_kegg <- fgsea(pathways = kegg_df, 
-                 stats = p3_longSN38,
+org38_p3_longSN38_kegg <- fgsea(pathways = kegg_df, 
+                 stats = org38_p3_longSN38,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p3_longSN38_kegg)
+create_dt(org38_p3_longSN38_kegg)
 ```
 
 ```{r}
-sigPathways <- p3_longSN38_kegg[padj < 0.05]$pathway
-sigRes <- p3_longSN38_kegg[p3_longSN38_kegg$pathway %in% sigPathways, ]
+sigPathways <- org38_p3_longSN38_kegg[padj < 0.05]$pathway
+sigRes <- org38_p3_longSN38_kegg[org38_p3_longSN38_kegg$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p3_longSN38,
+                                           stats = org38_p3_longSN38,
                                            pathways = kegg_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p3_longSN38_kegg_simplified <- p3_longSN38_kegg[p3_longSN38_kegg$pathway %in% main_pathways, ]
+org38_p3_longSN38_kegg_simplified <- org38_p3_longSN38_kegg[org38_p3_longSN38_kegg$pathway %in% main_pathways, ]
 
-create_dt(p3_longSN38_kegg_simplified)
+create_dt(org38_p3_longSN38_kegg_simplified)
 
-p3_longSN38_kegg_simplified$theme <- pathway_theme_map(p3_longSN38_kegg_simplified$pathway)
+org38_p3_longSN38_kegg_simplified$theme <- pathway_theme_map(org38_p3_longSN38_kegg_simplified$pathway)
 ```
 
 ```{r, fig.width=10}
-ggplot(p3_longSN38_kegg_simplified,
+ggplot(org38_p3_longSN38_kegg_simplified,
        aes(x=pathway, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
@@ -1144,34 +1300,34 @@ ggplot(p3_longSN38_kegg_simplified,
 #### snDMSO-ncDMSO
 
 ```{r}
-p3_snDMSO_kegg <- fgsea(pathways = kegg_df, 
-                 stats = p3_snDMSO,
+org38_p3_snDMSO_kegg <- fgsea(pathways = kegg_df, 
+                 stats = org38_p3_snDMSO,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p3_snDMSO_kegg)
+create_dt(org38_p3_snDMSO_kegg)
 ```
 
 ```{r}
-sigPathways <- p3_snDMSO_kegg[padj < 0.05]$pathway
-sigRes <- p3_snDMSO_kegg[p3_snDMSO_kegg$pathway %in% sigPathways, ]
+sigPathways <- org38_p3_snDMSO_kegg[padj < 0.05]$pathway
+sigRes <- org38_p3_snDMSO_kegg[org38_p3_snDMSO_kegg$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p3_snDMSO,
+                                           stats = org38_p3_snDMSO,
                                            pathways = kegg_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p3_snDMSO_kegg_simplified <- p3_snDMSO_kegg[p3_snDMSO_kegg$pathway %in% main_pathways, ]
+org38_p3_snDMSO_kegg_simplified <- org38_p3_snDMSO_kegg[org38_p3_snDMSO_kegg$pathway %in% main_pathways, ]
 
-create_dt(p3_snDMSO_kegg_simplified)
+create_dt(org38_p3_snDMSO_kegg_simplified)
 
-p3_snDMSO_kegg_simplified$theme <- pathway_theme_map(p3_snDMSO_kegg_simplified$pathway)
+org38_p3_snDMSO_kegg_simplified$theme <- pathway_theme_map(org38_p3_snDMSO_kegg_simplified$pathway)
 ```
 
 ```{r, fig.width=10}
-ggplot(p3_snDMSO_kegg_simplified,
+ggplot(org38_p3_snDMSO_kegg_simplified,
        aes(x=pathway, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
@@ -1183,34 +1339,34 @@ ggplot(p3_snDMSO_kegg_simplified,
 #### ncSN38 - ncDMSO
 
 ```{r}
-p3_ncSN38_reactome <- fgsea(pathways = reactome_df, 
-                 stats = p3_ncSN38,
+org38_p3_ncSN38_reactome <- fgsea(pathways = reactome_df, 
+                 stats = org38_p3_ncSN38,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p3_ncSN38_reactome)
+create_dt(org38_p3_ncSN38_reactome)
 ```
 
 ```{r}
-sigPathways <- p3_ncSN38_reactome[padj < 0.05]$pathway
-sigRes <- p3_ncSN38_reactome[p3_ncSN38_reactome$pathway %in% sigPathways, ]
+sigPathways <- org38_p3_ncSN38_reactome[padj < 0.05]$pathway
+sigRes <- org38_p3_ncSN38_reactome[org38_p3_ncSN38_reactome$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p3_ncSN38,
+                                           stats = org38_p3_ncSN38,
                                            pathways = reactome_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p3_ncSN38_reactome_simplified <- p3_ncSN38_reactome[p3_ncSN38_reactome$pathway %in% main_pathways, ]
+org38_p3_ncSN38_reactome_simplified <- org38_p3_ncSN38_reactome[org38_p3_ncSN38_reactome$pathway %in% main_pathways, ]
 
-create_dt(p3_ncSN38_reactome_simplified)
+create_dt(org38_p3_ncSN38_reactome_simplified)
 ```
 
 ```{r, fig.width=15}
-p3_ncSN38_reactome_simplified$theme <- pathway_theme_map(p3_ncSN38_reactome_simplified$pathway)
+org38_p3_ncSN38_reactome_simplified$theme <- pathway_theme_map(org38_p3_ncSN38_reactome_simplified$pathway)
 
-ggplot(p3_ncSN38_reactome_simplified,
+ggplot(org38_p3_ncSN38_reactome_simplified,
        aes(x=pathway, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
@@ -1220,34 +1376,34 @@ ggplot(p3_ncSN38_reactome_simplified,
 #### snSN38-snDMSO
 
 ```{r}
-p3_snSN38_reactome <- fgsea(pathways = reactome_df, 
-                 stats = p3_snSN38,
+org38_p3_snSN38_reactome <- fgsea(pathways = reactome_df, 
+                 stats = org38_p3_snSN38,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p3_snSN38_reactome)
+create_dt(org38_p3_snSN38_reactome)
 ```
 
 ```{r}
-sigPathways <- p3_snSN38_reactome[padj < 0.05]$pathway
-sigRes <- p3_snSN38_reactome[p3_snSN38_reactome$pathway %in% sigPathways, ]
+sigPathways <- org38_p3_snSN38_reactome[padj < 0.05]$pathway
+sigRes <- org38_p3_snSN38_reactome[org38_p3_snSN38_reactome$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p3_snSN38,
+                                           stats = org38_p3_snSN38,
                                            pathways = reactome_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p3_snSN38_reactome_simplified <- p3_snSN38_reactome[p3_snSN38_reactome$pathway %in% main_pathways, ]
+org38_p3_snSN38_reactome_simplified <- org38_p3_snSN38_reactome[org38_p3_snSN38_reactome$pathway %in% main_pathways, ]
 
-create_dt(p3_snSN38_reactome_simplified)
+create_dt(org38_p3_snSN38_reactome_simplified)
 ```
 
 ```{r, fig.width=15}
-p3_snSN38_reactome_simplified$theme <- pathway_theme_map(p3_snSN38_reactome_simplified$pathway)
+org38_p3_snSN38_reactome_simplified$theme <- pathway_theme_map(org38_p3_snSN38_reactome_simplified$pathway)
 
-ggplot(p3_snSN38_reactome_simplified,
+ggplot(org38_p3_snSN38_reactome_simplified,
        aes(x=pathway, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
@@ -1257,34 +1413,34 @@ ggplot(p3_snSN38_reactome_simplified,
 #### longSN38
 
 ```{r}
-p3_longSN38_reactome <- fgsea(pathways = reactome_df, 
-                 stats = p3_longSN38,
+org38_p3_longSN38_reactome <- fgsea(pathways = reactome_df, 
+                 stats = org38_p3_longSN38,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p3_longSN38_reactome)
+create_dt(org38_p3_longSN38_reactome)
 ```
 
 ```{r}
-sigPathways <- p3_longSN38_reactome[padj < 0.05]$pathway
-sigRes <- p3_longSN38_reactome[p3_longSN38_reactome$pathway %in% sigPathways, ]
+sigPathways <- org38_p3_longSN38_reactome[padj < 0.05]$pathway
+sigRes <- org38_p3_longSN38_reactome[org38_p3_longSN38_reactome$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p3_longSN38,
+                                           stats = org38_p3_longSN38,
                                            pathways = reactome_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p3_longSN38_reactome_simplified <- p3_longSN38_reactome[p3_longSN38_reactome$pathway %in% main_pathways, ]
+org38_p3_longSN38_reactome_simplified <- org38_p3_longSN38_reactome[org38_p3_longSN38_reactome$pathway %in% main_pathways, ]
 
-create_dt(p3_longSN38_reactome_simplified)
+create_dt(org38_p3_longSN38_reactome_simplified)
 ```
 
 ```{r, fig.width=15}
-p3_longSN38_reactome_simplified$theme <- pathway_theme_map(p3_longSN38_reactome_simplified$pathway)
+org38_p3_longSN38_reactome_simplified$theme <- pathway_theme_map(org38_p3_longSN38_reactome_simplified$pathway)
 
-ggplot(p3_longSN38_reactome_simplified,
+ggplot(org38_p3_longSN38_reactome_simplified,
        aes(x=pathway, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
@@ -1294,36 +1450,663 @@ ggplot(p3_longSN38_reactome_simplified,
 #### snDMSO-ncDMSO
 
 ```{r}
-p3_snDMSO_reactome <- fgsea(pathways = reactome_df, 
-                 stats = p3_snDMSO,
+org38_p3_snDMSO_reactome <- fgsea(pathways = reactome_df, 
+                 stats = org38_p3_snDMSO,
                  scoreType = 'std',
                  minSize = 10,
                  maxSize = 500,
                  nproc = 0)
 
-create_dt(p3_snDMSO_reactome)
+create_dt(org38_p3_snDMSO_reactome)
 ```
 
 ```{r}
-sigPathways <- p3_snDMSO_reactome[padj < 0.05]$pathway
-sigRes <- p3_snDMSO_reactome[p3_snDMSO_reactome$pathway %in% sigPathways, ]
+sigPathways <- org38_p3_snDMSO_reactome[padj < 0.05]$pathway
+sigRes <- org38_p3_snDMSO_reactome[org38_p3_snDMSO_reactome$pathway %in% sigPathways, ]
 
 main_pathways <- collapsePathways(sigRes,
-                                           stats = p3_snDMSO,
+                                           stats = org38_p3_snDMSO,
                                            pathways = reactome_df)
 
 main_pathways <- main_pathways[["mainPathways"]]
-p3_snDMSO_reactome_simplified <- p3_snDMSO_reactome[p3_snDMSO_reactome$pathway %in% main_pathways, ]
+org38_p3_snDMSO_reactome_simplified <- org38_p3_snDMSO_reactome[org38_p3_snDMSO_reactome$pathway %in% main_pathways, ]
 
-create_dt(p3_snDMSO_reactome_simplified)
+create_dt(org38_p3_snDMSO_reactome_simplified)
 ```
 
 ```{r, fig.width=15}
-p3_snDMSO_reactome_simplified$theme <- pathway_theme_map(p3_snDMSO_reactome_simplified$pathway)
+org38_p3_snDMSO_reactome_simplified$theme <- pathway_theme_map(org38_p3_snDMSO_reactome_simplified$pathway)
 
-ggplot(p3_snDMSO_reactome_simplified,
+ggplot(org38_p3_snDMSO_reactome_simplified,
        aes(x=pathway, y= NES, fill=theme)) +
   geom_bar(stat='identity') +
   coord_flip()+
   theme_bw()
 ```
+
+### HALLMARK {.tabset}
+
+#### ncSN38 - ncDMSO
+
+```{r}
+org38_p3_ncSN38_hallmark <- fgsea(pathways = hallmark_df, 
+                 stats = org38_p3_ncSN38,
+                 scoreType = 'std',
+                 minSize = 10,
+                 maxSize = 500,
+                 nproc = 0)
+
+create_dt(org38_p3_ncSN38_hallmark)
+```
+
+```{r}
+sigPathways <- org38_p3_ncSN38_hallmark[padj < 0.05]$pathway
+sigRes <- org38_p3_ncSN38_hallmark[org38_p3_ncSN38_hallmark$pathway %in% sigPathways, ]
+
+main_pathways <- collapsePathways(sigRes,
+                                           stats = org38_p3_ncSN38,
+                                           pathways = hallmark_df)
+
+main_pathways <- main_pathways[["mainPathways"]]
+org38_p3_ncSN38_hallmark_simplified <- org38_p3_ncSN38_hallmark[org38_p3_ncSN38_hallmark$pathway %in% main_pathways, ]
+
+create_dt(org38_p3_ncSN38_hallmark_simplified)
+
+### format dataframe
+org38_p3_ncSN38_hallmark_simplified <- org38_p3_ncSN38_hallmark_simplified %>%
+  mutate(label= gsub("HALLMARK_", "", pathway)) %>%
+  arrange(padj)
+
+org38_p3_ncSN38_hallmark_simplified$theme <- pathway_theme_map(org38_p3_ncSN38_hallmark_simplified$pathway)
+```
+
+```{r, fig.width=10}
+ggplot(org38_p3_ncSN38_hallmark_simplified,
+       aes(x=label, y= NES, fill=theme)) +
+  geom_bar(stat='identity') +
+  coord_flip()+
+  theme_bw()
+```
+
+#### snSN38-snDMSO
+
+```{r}
+org38_p3_snSN38_hallmark <- fgsea(pathways = hallmark_df, 
+                 stats = org38_p3_snSN38,
+                 scoreType = 'std',
+                 minSize = 10,
+                 maxSize = 500,
+                 nproc = 0)
+
+create_dt(org38_p3_snSN38_hallmark)
+```
+
+```{r}
+sigPathways <- org38_p3_snSN38_hallmark[padj < 0.05]$pathway
+sigRes <- org38_p3_snSN38_hallmark[org38_p3_snSN38_hallmark$pathway %in% sigPathways, ]
+
+main_pathways <- collapsePathways(sigRes,
+                                           stats = org38_p3_snSN38,
+                                           pathways = hallmark_df)
+
+main_pathways <- main_pathways[["mainPathways"]]
+org38_p3_snSN38_hallmark_simplified <- org38_p3_snSN38_hallmark[org38_p3_snSN38_hallmark$pathway %in% main_pathways, ]
+
+create_dt(org38_p3_snSN38_hallmark_simplified)
+
+### format dataframe
+org38_p3_snSN38_hallmark_simplified <- org38_p3_snSN38_hallmark_simplified %>%
+  mutate(label= gsub("HALLMARK_", "", pathway)) %>%
+  arrange(padj)
+
+org38_p3_snSN38_hallmark_simplified$theme <- pathway_theme_map(org38_p3_snSN38_hallmark_simplified$pathway)
+```
+
+```{r, fig.width=10}
+ggplot(org38_p3_snSN38_hallmark_simplified,
+       aes(x=label, y= NES, fill=theme)) +
+  geom_bar(stat='identity') +
+  coord_flip()+
+  theme_bw()
+```
+
+#### longSN38
+
+```{r}
+org38_p3_longSN38_hallmark <- fgsea(pathways = hallmark_df, 
+                 stats = org38_p3_longSN38,
+                 scoreType = 'std',
+                 minSize = 10,
+                 maxSize = 500,
+                 nproc = 0)
+
+create_dt(org38_p3_longSN38_hallmark)
+```
+
+```{r}
+sigPathways <- org38_p3_longSN38_hallmark[padj < 0.05]$pathway
+sigRes <- org38_p3_longSN38_hallmark[org38_p3_longSN38_hallmark$pathway %in% sigPathways, ]
+
+main_pathways <- collapsePathways(sigRes,
+                                           stats = org38_p3_longSN38,
+                                           pathways = hallmark_df)
+
+main_pathways <- main_pathways[["mainPathways"]]
+org38_p3_longSN38_hallmark_simplified <- org38_p3_longSN38_hallmark[org38_p3_longSN38_hallmark$pathway %in% main_pathways, ]
+
+create_dt(org38_p3_longSN38_hallmark_simplified)
+
+### format dataframe
+org38_p3_longSN38_hallmark_simplified <- org38_p3_longSN38_hallmark_simplified %>%
+  mutate(label= gsub("HALLMARK_", "", pathway)) %>%
+  arrange(padj)
+
+org38_p3_longSN38_hallmark_simplified$theme <- pathway_theme_map(org38_p3_longSN38_hallmark_simplified$pathway)
+```
+
+```{r, fig.width=10}
+ggplot(org38_p3_longSN38_hallmark_simplified,
+       aes(x=label, y= NES, fill=theme)) +
+  geom_bar(stat='identity') +
+  coord_flip()+
+  theme_bw()
+```
+
+#### snDMSO-ncDMSO
+
+```{r}
+org38_p3_snDMSO_hallmark <- fgsea(pathways = hallmark_df, 
+                 stats = org38_p3_snDMSO,
+                 scoreType = 'std',
+                 minSize = 10,
+                 maxSize = 500,
+                 nproc = 0)
+
+create_dt(org38_p3_snDMSO_hallmark)
+```
+
+```{r}
+sigPathways <- org38_p3_snDMSO_hallmark[padj < 0.05]$pathway
+sigRes <- org38_p3_snDMSO_hallmark[org38_p3_snDMSO_hallmark$pathway %in% sigPathways, ]
+
+main_pathways <- collapsePathways(sigRes,
+                                           stats = org38_p3_snDMSO,
+                                           pathways = hallmark_df)
+
+main_pathways <- main_pathways[["mainPathways"]]
+org38_p3_snDMSO_hallmark_simplified <- org38_p3_snDMSO_hallmark[org38_p3_snDMSO_hallmark$pathway %in% main_pathways, ]
+
+create_dt(org38_p3_snDMSO_hallmark_simplified)
+
+### format dataframe
+org38_p3_snDMSO_hallmark_simplified$ONTOLOGY <- org38_p3_snDMSO_hallmark_simplified$pathway
+  
+org38_p3_snDMSO_hallmark_simplified <- org38_p3_snDMSO_hallmark_simplified %>%
+  mutate(label= gsub("HALLMARK_", "", pathway)) %>%
+  arrange(padj)
+
+org38_p3_snDMSO_hallmark_simplified$theme <- pathway_theme_map(org38_p3_snDMSO_hallmark_simplified$pathway)
+```
+
+```{r, fig.width=10}
+ggplot(org38_p3_snDMSO_hallmark_simplified,
+       aes(x=label, y= NES, fill=theme)) +
+  geom_bar(stat='identity') +
+  coord_flip()+
+  theme_bw()
+```
+
+## Common Pathways {.tabset}
+
+### short-term response after pre-treatment 
+
+#### GO
+
+```{r}
+make_theme_table(org38_p1_ncSN38_go_simplified, org38_p2_longSN38_go_simplified, org38_p3_longSN38_go_simplified)
+```
+
+```{r, fig.height = 20, fig.width=15}
+themes <- c("Other / Unclassified")
+
+res1 <- org38_p1_ncSN38_go_simplified %>%
+  filter(theme %in% themes)
+
+res2 <-  org38_p2_longSN38_go_simplified %>%
+  filter(theme %in% themes)
+
+res3 <-  org38_p3_longSN38_go_simplified %>%
+  filter(theme %in% themes)
+
+all_pathways <- unique(c(
+  res1$pathway,
+  res2$pathway,
+  res2$pathway
+))
+
+### create annotation dataframe 
+annot_row <- rbind (res1,res2, res3) %>%
+  dplyr::select(theme, pathway) %>%
+  filter(pathway %in% all_pathways) %>%
+  arrange(theme) %>%
+  unique()
+rownames(annot_row) <- annot_row$pathway
+
+### Clean pathway names to match NES matrix 
+rownames(annot_row) <- gsub("^GOBP_", "", rownames(annot_row))
+rownames(annot_row) <- gsub("^GOCC_", "", rownames(annot_row))
+rownames(annot_row) <- gsub("^GOMF_", "", rownames(annot_row))
+
+NES_matrix <- cbind(
+  P1 = get_NES(org38_p1_ncSN38_go_simplified, all_pathways),
+  P2 = get_NES(org38_p2_longSN38_go_simplified, all_pathways),
+  P3 = get_NES(org38_p3_longSN38_go_simplified, all_pathways)
+) 
+
+pathways <- annot_row$pathway
+NES_matrix <- NES_matrix[pathways, ]
+
+annot_row <- annot_row %>%
+   dplyr::select(theme)
+
+### Clean pathway names for plotting 
+rownames(NES_matrix) <- gsub("^GOBP_", "", rownames(NES_matrix))
+rownames(NES_matrix) <- gsub("^GOCC_", "", rownames(NES_matrix))
+rownames(NES_matrix) <- gsub("^GOMF_", "", rownames(NES_matrix))
+
+### calculate gaps 
+row_counts <- table(annot_row$theme)
+gaps <- cumsum(row_counts)[-length(row_counts)]
+
+pheatmap(
+  NES_matrix,
+  scale = "none",
+  col=rev(col_palette),
+  cellwidth = 100,
+  cellheight = 15,
+  border_color = 'NA',
+  annotation_row = annot_row, 
+  cluster_rows = FALSE,
+  gaps_row = gaps
+)
+```
+
+```{r, fig.height = 20, fig.width=15}
+themes <- c("ECM / Adhesion / Cytoskeleton", "Transport / Organelle Function", "Cell Cycle / Division", "Development / Differentiation")
+
+res1 <- org38_p1_ncSN38_go_simplified %>%
+  filter(theme %in% themes)
+
+res2 <-  org38_p2_longSN38_go_simplified %>%
+  filter(theme %in% themes)
+
+res3 <-  org38_p3_longSN38_go_simplified %>%
+  filter(theme %in% themes)
+
+all_pathways <- unique(c(
+  res1$pathway,
+  res2$pathway,
+  res2$pathway
+))
+
+### create annotation dataframe 
+annot_row <- rbind (res1,res2, res3) %>%
+  dplyr::select(theme, pathway) %>%
+  filter(pathway %in% all_pathways) %>%
+  arrange(theme) %>%
+  unique()
+rownames(annot_row) <- annot_row$pathway
+
+### Clean pathway names to match NES matrix 
+rownames(annot_row) <- gsub("^GOBP_", "", rownames(annot_row))
+rownames(annot_row) <- gsub("^GOCC_", "", rownames(annot_row))
+rownames(annot_row) <- gsub("^GOMF_", "", rownames(annot_row))
+
+NES_matrix <- cbind(
+  P1 = get_NES(org38_p1_ncSN38_go_simplified, all_pathways),
+  P2 = get_NES(org38_p2_longSN38_go_simplified, all_pathways),
+  P3 = get_NES(org38_p3_longSN38_go_simplified, all_pathways)
+) 
+
+pathways <- annot_row$pathway
+NES_matrix <- NES_matrix[pathways, ]
+
+annot_row <- annot_row %>%
+   dplyr::select(theme)
+
+### Clean pathway names for plotting 
+rownames(NES_matrix) <- gsub("^GOBP_", "", rownames(NES_matrix))
+rownames(NES_matrix) <- gsub("^GOCC_", "", rownames(NES_matrix))
+rownames(NES_matrix) <- gsub("^GOMF_", "", rownames(NES_matrix))
+
+### calculate gaps 
+row_counts <- table(annot_row$theme)
+gaps <- cumsum(row_counts)[-length(row_counts)]
+
+pheatmap(
+  NES_matrix,
+  scale = "none",
+  col=rev(col_palette),
+  cellwidth = 100,
+  cellheight = 10,
+  border_color = 'NA',
+  annotation_row = annot_row, 
+  cluster_rows = FALSE,
+  gaps_row = gaps
+)
+```
+
+#### KEGG
+
+```{r}
+make_theme_table(org38_p1_ncSN38_kegg_simplified, org38_p2_longSN38_kegg_simplified, org38_p3_longSN38_kegg_simplified)
+```
+
+#### REACTOME
+
+```{r}
+make_theme_table(org38_p1_ncSN38_reactome_simplified, org38_p2_longSN38_reactome_simplified, org38_p3_longSN38_reactome_simplified)
+```
+
+```{r, fig.height = 10, fig.width=18}
+themes <- c("Cell Cycle / Division", "Intracellular Signalling", "Gene Expression / RNA Processing", "Transport / Organelle Function")
+
+res1 <- org38_p1_ncSN38_reactome_simplified %>%
+  filter(theme %in% themes)
+
+res2 <-  org38_p2_longSN38_reactome_simplified %>%
+  filter(theme %in% themes)
+
+res3 <-  org38_p3_longSN38_reactome_simplified %>%
+  filter(theme %in% themes)
+
+all_pathways <- unique(c(
+  res1$pathway,
+  res2$pathway,
+  res2$pathway
+))
+
+### create annotation dataframe 
+annot_row <- rbind (res1,res2, res3) %>%
+  dplyr::select(theme, pathway) %>%
+  filter(pathway %in% all_pathways) %>%
+  arrange(theme) %>%
+  unique()
+rownames(annot_row) <- annot_row$pathway
+
+### Clean pathway names to match NES matrix 
+rownames(annot_row) <- gsub("^REACTOME_", "", rownames(annot_row))
+
+NES_matrix <- cbind(
+  P1 = get_NES(org38_p1_ncSN38_reactome_simplified, all_pathways),
+  P2 = get_NES(org38_p2_longSN38_reactome_simplified, all_pathways),
+  P3 = get_NES(org38_p3_longSN38_reactome_simplified, all_pathways)
+) 
+
+pathways <- annot_row$pathway
+NES_matrix <- NES_matrix[pathways, ]
+
+annot_row <- annot_row %>%
+   dplyr::select(theme)
+
+### Clean pathway names for plotting 
+rownames(NES_matrix) <- gsub("^REACTOME_", "", rownames(NES_matrix))
+
+### calculate gaps 
+row_counts <- table(annot_row$theme)
+gaps <- cumsum(row_counts)[-length(row_counts)]
+
+pheatmap(
+  NES_matrix,
+  scale = "none",
+  col=rev(col_palette),
+  cellwidth = 100,
+  cellheight = 15,
+  border_color = 'NA',
+  annotation_row = annot_row, 
+  cluster_rows = FALSE,
+  gaps_row = gaps
+)
+```
+
+### long-term reprogramming
+
+#### GO
+
+```{r}
+make_theme_table(org38_p2_snDMSO_go_simplified, org38_p3_snDMSO_go_simplified)
+```
+
+```{r, fig.height = 8, fig.width=12}
+themes <- c("General Metabolism", "Gene Expression / RNA Processing", "Carbohydrate Metabolism", "Other / Unclassified")
+
+res2 <-  org38_p2_snDMSO_go_simplified %>%
+  filter(theme %in% themes)
+
+res3 <-  org38_p3_snDMSO_go_simplified %>%
+  filter(theme %in% themes)
+
+all_pathways <- unique(c(
+  res2$pathway,
+  res3$pathway
+))
+
+### create annotation dataframe 
+annot_row <- rbind (res2, res3) %>%
+  dplyr::select(theme, pathway) %>%
+  filter(pathway %in% all_pathways) %>%
+  arrange(theme) %>%
+  unique()
+rownames(annot_row) <- annot_row$pathway
+
+### Clean pathway names to match NES matrix 
+rownames(annot_row) <- gsub("^GOBP_", "", rownames(annot_row))
+rownames(annot_row) <- gsub("^GOCC_", "", rownames(annot_row))
+rownames(annot_row) <- gsub("^GOMF_", "", rownames(annot_row))
+
+NES_matrix <- cbind(
+  P2 = get_NES(org38_p2_snDMSO_go_simplified, all_pathways),
+  P3 = get_NES(org38_p3_snDMSO_go_simplified, all_pathways)
+) 
+
+pathways <- annot_row$pathway
+NES_matrix <- NES_matrix[pathways, ]
+
+annot_row <- annot_row %>%
+   dplyr::select(theme)
+
+### Clean pathway names for plotting 
+rownames(NES_matrix) <- gsub("^GOBP_", "", rownames(NES_matrix))
+rownames(NES_matrix) <- gsub("^GOCC_", "", rownames(NES_matrix))
+rownames(NES_matrix) <- gsub("^GOMF_", "", rownames(NES_matrix))
+
+### calculate gaps 
+row_counts <- table(annot_row$theme)
+gaps <- cumsum(row_counts)[-length(row_counts)]
+
+pheatmap(
+  NES_matrix,
+  scale = "none",
+  col=rev(col_palette),
+  cellwidth = 100,
+  cellheight = 15,
+  border_color = 'NA',
+  annotation_row = annot_row, 
+  cluster_rows = FALSE,
+  gaps_row = gaps
+)
+```
+
+#### KEGG
+
+```{r}
+make_theme_table(org38_p2_snDMSO_kegg_simplified, org38_p3_snDMSO_kegg_simplified)
+```
+
+#### REACTOME
+
+```{r}
+make_theme_table(org38_p2_snDMSO_reactome_simplified, org38_p3_snDMSO_reactome_simplified)
+```
+
+```{r, fig.height =6, fig.width=15}
+themes <- c("Cell Cycle / Division", "ntracellular Signalling", "Gene Expression / RNA Processing","Immune / Inflammation", "Carbohydrate Metabolism")
+
+res2 <-  org38_p2_snDMSO_reactome_simplified %>%
+  filter(theme %in% themes)
+
+res3 <-  org38_p3_snDMSO_reactome_simplified %>%
+  filter(theme %in% themes)
+
+all_pathways <- unique(c(
+  res2$pathway,
+  res3$pathway
+))
+
+### create annotation dataframe 
+annot_row <- rbind (res2, res3) %>%
+  dplyr::select(theme, pathway) %>%
+  filter(pathway %in% all_pathways) %>%
+  arrange(theme) %>%
+  unique()
+rownames(annot_row) <- annot_row$pathway
+
+### Clean pathway names to match NES matrix 
+rownames(annot_row) <- gsub("^REACTOME_", "", rownames(annot_row))
+
+NES_matrix <- cbind(
+  P2 = get_NES(org38_p2_snDMSO_reactome_simplified, all_pathways),
+  P3 = get_NES(org38_p3_snDMSO_reactome_simplified, all_pathways)
+) 
+
+pathways <- annot_row$pathway
+NES_matrix <- NES_matrix[pathways, ]
+
+annot_row <- annot_row %>%
+   dplyr::select(theme)
+
+### Clean pathway names for plotting 
+rownames(NES_matrix) <- gsub("^REACTOME_", "", rownames(NES_matrix))
+
+### calculate gaps 
+row_counts <- table(annot_row$theme)
+gaps <- cumsum(row_counts)[-length(row_counts)]
+
+pheatmap(
+  NES_matrix,
+  scale = "none",
+  col=rev(col_palette),
+  cellwidth = 100,
+  cellheight = 15,
+  border_color = 'NA',
+  annotation_row = annot_row, 
+  cluster_rows = FALSE,
+  gaps_row = gaps
+)
+```
+
+#### HALLMARK
+
+```{r}
+make_theme_table(org38_p1_ncSN38_hallmark_simplified, org38_p2_longSN38_hallmark_simplified, org38_p3_longSN38_hallmark_simplified)
+```
+
+```{r, fig.height = 20, fig.width=15}
+themes <- c("Other / Unclassified")
+
+res1 <- org38_p1_ncSN38_hallmark_simplified %>%
+  filter(theme %in% themes)
+
+res2 <-  org38_p2_longSN38_hallmark_simplified %>%
+  filter(theme %in% themes)
+
+res3 <-  org38_p3_longSN38_hallmark_simplified %>%
+  filter(theme %in% themes)
+
+all_pathways <- unique(c(
+  res1$pathway,
+  res2$pathway,
+  res2$pathway
+))
+
+### create annotation dataframe 
+annot_row <- rbind (res1,res2, res3) %>%
+  dplyr::select(theme, pathway) %>%
+  filter(pathway %in% all_pathways) %>%
+  arrange(theme) %>%
+  unique()
+rownames(annot_row) <- annot_row$pathway
+
+### Clean pathway names to match NES matrix 
+rownames(annot_row) <- gsub("^HALLMARK_", "", rownames(annot_row))
+
+NES_matrix <- cbind(
+  P1 = get_NES(org38_p1_ncSN38_hallmark_simplified, all_pathways),
+  P2 = get_NES(org38_p2_longSN38_hallmark_simplified, all_pathways),
+  P3 = get_NES(org38_p3_longSN38_hallmark_simplified, all_pathways)
+) 
+
+pathways <- annot_row$pathway
+NES_matrix <- NES_matrix[pathways, ]
+
+annot_row <- annot_row %>%
+   dplyr::select(theme)
+
+### Clean pathway names for plotting 
+rownames(NES_matrix) <- gsub("^HALLMARK_", "", rownames(NES_matrix))
+
+### calculate gaps 
+row_counts <- table(annot_row$theme)
+gaps <- cumsum(row_counts)[-length(row_counts)]
+
+pheatmap(
+  NES_matrix,
+  scale = "none",
+  col=rev(col_palette),
+  cellwidth = 100,
+  cellheight = 15,
+  border_color = 'NA',
+  annotation_row = annot_row, 
+)
+```
+## {-}
+
+```{r}
+### save GSE objects as RDS files
+gse_obj_list <- list(org38_p1_ncSN38_go_simplified,
+                     org38_p2_longSN38_go_simplified,
+                     org38_p3_longSN38_go_simplified,
+                     org38_p1_ncSN38_reactome_simplified, 
+                     org38_p2_longSN38_reactome_simplified, 
+                     org38_p3_longSN38_reactome_simplified,
+                     org38_p1_ncSN38_hallmark_simplified,
+                     org38_p2_longSN38_hallmark_simplified,
+                     org38_p3_longSN38_hallmark_simplified,
+                     org38_p2_snDMSO_go_simplified, 
+                     org38_p3_snDMSO_go_simplified,
+                     org38_p2_snDMSO_reactome_simplified, 
+                     org38_p3_snDMSO_reactome_simplified,
+                     org38_p2_snDMSO_hallmark_simplified, 
+                     org38_p3_snDMSO_hallmark_simplified)
+
+names(gse_obj_list) <- c('org38_p1_ncSN38_go_simplified',
+                     'org38_p2_longSN38_go_simplified',
+                     'org38_p3_longSN38_go_simplified',
+                     'org38_p1_ncSN38_reactome_simplified', 
+                     'org38_p2_longSN38_reactome_simplified', 
+                     'org38_p3_longSN38_reactome_simplified',
+                     'org38_p1_ncSN38_hallmark_simplified',
+                     'org38_p2_longSN38_hallmark_simplified',
+                     'org38_p3_longSN38_hallmark_simplified',
+                     'org38_p2_snDMSO_go_simplified', 
+                     'org38_p3_snDMSO_go_simplified',
+                     'org38_p2_snDMSO_reactome_simplified', 
+                     'org38_p3_snDMSO_reactome_simplified',
+                     'org38_p2_snDMSO_hallmark_simplified', 
+                     'org38_p3_snDMSO_hallmark_simplified') 
+
+### save list of gse dataframes 
+
+saveRDS(gse_obj_list, file='data/pathwayAnalysis/ORG38_gse_dataframes.rds')
+```
+

@@ -21,45 +21,59 @@ library(ggrepel)
 library(gg.layers)
 ```
 
-## Filtering data
-```{r, echo=TRUE}
+```{r}
+source('/Users/dalvinikita/Desktop/macpie/R/filter_genes_by_expression.R')
+```
 
-#import metadata
+## Filtering data
+
+```{r}
+### Importing MACseq data
+### Importing metadata
+### Joining data in a Seurat object 
+
+### import metadata
 metadata<-read.csv("/Volumes/bioinf/home/ndalvi/MACseq_PMC228/metadata/PMC228.csv",header=T) %>%
   arrange("Barcode") %>%
   mutate(id=gsub("Plate","",Plate_ID)) %>%
-  mutate(Treatment_conc=paste0(Treatment_1,"_",Concentration_1))
+  mutate(label=paste0(Treatment_1," ","(",Well_ID,")")) %>%
+  mutate(interaction_condition=paste0(Drug,".",SPLINTR)) %>%
+  mutate(analysis_condition=paste0(Organoid,".",SPLINTR,".",Time))
 
-head(metadata)
+### load in count data 
+raw_counts <- Read10X(data.dir = '/Users/dalvinikita/Documents/3_MACseq_PMC228/raw/PMC228/starsolo/SA_PMC228-null.Solo.out/Gene/raw')
 
-#load in count data 
-raw_counts <- Read10X(data.dir = '/Users/dalvinikita/Documents/MACseq_PMC228/raw/PMC228/starsolo/SA_PMC228-null.Solo.out/Gene/raw')
-
-#filter by cpm>10 in at least 2 samples
-keep <- rowSums(cpm(raw_counts)>10) >= 2
-raw_counts <- raw_counts[keep,]
-dim(raw_counts)
-```
-
-
-## QC Plots
-### Volcano plot
-```{r, echo=FALSE}
-#filter for the minimum number of reads per gene per sample, as per edgeR
-row.names(metadata)<-metadata$Barcode
+row.names(metadata)<-metadata$label
 
 mac <- CreateSeuratObject(counts = raw_counts,
                           project = 'PMC228',
                           min.cells = 1,
                           min.features = 1)
 
-#for humans: MT, and ribosomal protein: RP. if MT> 30 then most likely dead cells
-mac[["percent.mt"]]<-PercentageFeatureSet(mac, pattern = "^MT-")
+mac[["percent.mt"]] <- PercentageFeatureSet(mac, pattern = "^mt-|^MT-")
+mac[["percent.ribo"]] <- PercentageFeatureSet(mac, pattern = "^Rp[slp][[:digit:]]|^Rpsa|^RP[SLP][[:digit:]]|^RPSA")
 
-#add location metadata
+### add location metadata
 mac<- mac %>%
   inner_join(metadata,by=c(".cell"="Barcode"))
 
+mac <- filter_genes_by_expression(mac,
+                                       group_by = "Organoid",
+                                       min_counts = 30,
+                                       min_samples = 91)
+
+### exclude mito and ribo genes from the counts
+mac<-mac[!grepl("^MT-",rownames(mac))]
+mac<-mac[!grepl("^RP[SL][[:digit:]]|^RPLP[[:digit:]]|^RPSA",rownames(mac))]
+
+colnames(mac)<- mac$label
+```
+
+## QC Plots
+
+### Violin plot
+
+```{r, echo=FALSE}
 VlnPlot(mac, features = c("nFeature_RNA", "nCount_RNA", "percent.mt"), ncol = 3)
 ```
 

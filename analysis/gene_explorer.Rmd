@@ -1,0 +1,817 @@
+---
+title: "Differential Expression Explorer"
+output:
+  html_document:
+    theme: flatly
+runtime: shiny
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+```
+
+```{r}
+library(dplyr)
+library(DT)
+library(readxl)
+library(purrr)
+library(tidyverse)
+library(shiny)
+```
+
+## Gene Explorer
+
+```{r}
+### Load required data + fill experiment information
+deg_manifest <- tribble(
+  ~file,                          ~organoid, ~plate, ~contrast,                          ~concentration,
+  "ORG38_ncPACvsDMSO.csv",         "ORG38",   "P1",   "(ncPAC-ncDMSO)",                "both",
+  "ORG38_ncSN38vsDMSO.csv",        "ORG38",   "P1",   "(ncSN38-ncDMSO)",               "both",
+  "ORG49_ncPACvsDMSO.csv",         "ORG49",   "P1",   "(ncPAC-ncDMSO)",                "both",
+  "ORG49_ncSN38vsDMSO.csv",        "ORG49",   "P1",   "(ncSN38-ncDMSO)",               "both",
+  "ORG66_ncPACvsDMSO.csv",         "ORG66",   "P1",   "(ncPAC-ncDMSO)",                "both",
+  "ORG66_ncSN38vsDMSO.csv",        "ORG66",   "P1",   "(ncSN38-ncDMSO)",               "both",
+  "ORG38_longPAC_high.csv",        "ORG38",   "P2",   "(paPAC-paDMSO)-(ncPAC-ncDMSO)",    "high",
+  "ORG38_longPAC_low.csv",         "ORG38",   "P2",   "(paPAC-paDMSO)-(ncPAC-ncDMSO)",    "low",
+  "ORG38_longPAC.csv",             "ORG38",   "P2",   "(paPAC-paDMSO)-(ncPAC-ncDMSO)",    "both",
+  "ORG38_longSN38_high.csv",       "ORG38",   "P2",   "(snSN38-snDMSO)-(ncSN38-ncDMSO)",  "high",
+  "ORG38_longSN38_low.csv",        "ORG38",   "P2",   "(snSN38-snDMSO)-(ncSN38-ncDMSO)",  "low",
+  "ORG38_longSN38.csv",            "ORG38",   "P2",   "(snSN38-snDMSO)-(ncSN38-ncDMSO)",  "both",
+  "ORG38_ncPACvsDMSO_high.csv",    "ORG38",   "P2",   "(ncPAC-ncDMSO)",                   "high",
+  "ORG38_ncPACvsDMSO_low.csv",     "ORG38",   "P2",   "(ncPAC-ncDMSO)",                   "low",
+  "ORG38_ncPACvsDMSO.csv",         "ORG38",   "P2",   "(ncPAC-ncDMSO)",                   "both",
+  "ORG38_ncSN38vsDMSO_high.csv",   "ORG38",   "P2",   "(ncSN38-ncDMSO)",                  "high",
+  "ORG38_ncSN38vsDMSO_low.csv",    "ORG38",   "P2",   "(ncSN38-ncDMSO)",                  "low",
+  "ORG38_ncSN38vsDMSO.csv",        "ORG38",   "P2",   "(ncSN38-ncDMSO)",                  "both",
+  "ORG38_paDMSOvsDMSO.csv",        "ORG38",   "P2",   "(paDMSO-ncDMSO)",                  "both",
+  "ORG38_paPACvsDMSO_high.csv",    "ORG38",   "P2",   "(paPAC-paDMSO)",                   "high",
+  "ORG38_paPACvsDMSO_low.csv",     "ORG38",   "P2",   "(paPAC-paDMSO)",                   "low",
+  "ORG38_paPACvsDMSO.csv",         "ORG38",   "P2",   "(paPAC-paDMSO)",                   "both",
+  "ORG38_snDMSOvsDMSO.csv",        "ORG38",   "P2",   "(snDMSO-ncDMSO)",                  "both",
+  "ORG38_snSN38vsDMSO_high.csv",   "ORG38",   "P2",   "(snSN38-snDMSO)",                  "high",
+  "ORG38_snSN38vsDMSO_low.csv",    "ORG38",   "P2",   "(snSN38-snDMSO)",                  "low",
+  "ORG38_snSN38vsDMSO.csv",        "ORG38",   "P2",   "(snSN38-snDMSO)",                  "both",
+  "ORG49_longPAC_high.csv",        "ORG49",   "P2",   "(paPAC-paDMSO)-(ncPAC-ncDMSO)",    "high",
+  "ORG49_longPAC_low.csv",         "ORG49",   "P2",   "(paPAC-paDMSO)-(ncPAC-ncDMSO)",    "low",
+  "ORG49_longPAC.csv",             "ORG49",   "P2",   "(paPAC-paDMSO)-(ncPAC-ncDMSO)",    "both",
+  "ORG49_longSN38_high.csv",       "ORG49",   "P2",   "(snSN38-snDMSO)-(ncSN38-ncDMSO)",  "high",
+  "ORG49_longSN38_low.csv",        "ORG49",   "P2",   "(snSN38-snDMSO)-(ncSN38-ncDMSO)",  "low",
+  "ORG49_longSN38.csv",            "ORG49",   "P2",   "(snSN38-snDMSO)-(ncSN38-ncDMSO)",  "both",
+  "ORG49_ncPACvsDMSO_high.csv",    "ORG49",   "P2",   "(ncPAC-ncDMSO)",                   "high",
+  "ORG49_ncPACvsDMSO_low.csv",     "ORG49",   "P2",   "(ncPAC-ncDMSO)",                   "low",
+  "ORG49_ncPACvsDMSO.csv",         "ORG49",   "P2",   "(ncPAC-ncDMSO)",                   "both",
+  "ORG49_ncSN38vsDMSO_high.csv",   "ORG49",   "P2",   "(ncSN38-ncDMSO)",                  "high",
+  "ORG49_ncSN38vsDMSO_low.csv",    "ORG49",   "P2",   "(ncSN38-ncDMSO)",                  "low",
+  "ORG49_ncSN38vsDMSO.csv",        "ORG49",   "P2",   "(ncSN38-ncDMSO)",                  "both",
+  "ORG49_paDMSOvsDMSO.csv",        "ORG49",   "P2",   "(paDMSO-ncDMSO)",                  "both",
+  "ORG49_paPACvsDMSO.csv",         "ORG49",   "P2",   "(paPAC-paDMSO)",                   "both",
+  "ORG49_snDMSOvsDMSO.csv",        "ORG49",   "P2",   "(snDMSO-ncDMSO)",                  "both",
+  "ORG49_snSN38vsDMSO_high.csv",   "ORG49",   "P2",   "(snSN38-snDMSO)",                  "high",
+  "ORG49_snSN38vsDMSO_low.csv",    "ORG49",   "P2",   "(snSN38-snDMSO)",                  "low",
+  "ORG49_snSN38vsDMSO.csv",        "ORG49",   "P2",   "(snSN38-snDMSO)",                  "both",
+  "ORG66_longPAC_high.csv",        "ORG66",   "P2",   "(paPAC-paDMSO)-(ncPAC-ncDMSO)",    "high",
+  "ORG66_longPAC_low.csv",         "ORG66",   "P2",   "(paPAC-paDMSO)-(ncPAC-ncDMSO)",    "low",
+  "ORG66_longPAC.csv",             "ORG66",   "P2",   "(paPAC-paDMSO)-(ncPAC-ncDMSO)",    "both",
+  "ORG66_longSN38_high.csv",       "ORG66",   "P2",   "(snSN38-snDMSO)-(ncSN38-ncDMSO)",  "high",
+  "ORG66_longSN38_LOW.csv",        "ORG66",   "P2",   "(snSN38-snDMSO)-(ncSN38-ncDMSO)",  "low",
+  "ORG66_longSN38.csv",            "ORG66",   "P2",   "(snSN38-snDMSO)-(ncSN38-ncDMSO)",  "both",
+  "ORG66_ncPACvsDMSO_high.csv",    "ORG66",   "P2",   "(ncPAC-ncDMSO)",                   "high",
+  "ORG66_ncPACvsDMSO_low.csv",     "ORG66",   "P2",   "(ncPAC-ncDMSO)",                   "low",
+  "ORG66_ncPACvsDMSO.csv",         "ORG66",   "P2",   "(ncPAC-ncDMSO)",                   "both",
+  "ORG66_ncSN38vsDMSO_high.csv",   "ORG66",   "P2",   "(ncSN38-ncDMSO)",                  "high",
+  "ORG66_ncSN38vsDMSO_low.csv",    "ORG66",   "P2",   "(ncSN38-ncDMSO)",                  "low",
+  "ORG66_ncSN38vsDMSO.csv",        "ORG66",   "P2",   "(ncSN38-ncDMSO)",                  "both",
+  "ORG66_paDMSOvsDMSO.csv",        "ORG66",   "P2",   "(paDMSO-ncDMSO)",                  "both",
+  "ORG66_paPACvsDMSO_high.csv",    "ORG66",   "P2",   "(paPAC-paDMSO)",                   "high",
+  "ORG66_paPACvsDMSO_low.csv",     "ORG66",   "P2",   "(paPAC-paDMSO)",                   "low",
+  "ORG66_paPACvsDMSO.csv",         "ORG66",   "P2",   "(paPAC-paDMSO)",                   "both",
+  "ORG66_snDMSOvsDMSO.csv",        "ORG66",   "P2",   "(snDMSO-ncDMSO)",                  "both",
+  "ORG66_snSN38vsDMSO_high.csv",   "ORG66",   "P2",   "(snSN38-snDMSO)",                  "high",
+  "ORG66_snSN38vsDMSO_low.csv",    "ORG66",   "P2",   "(snSN38-snDMSO)",                  "low",
+  "ORG66_snSN38vsDMSO.csv",        "ORG66",   "P2",   "(snSN38-snDMSO)",                  "both",
+  "ORG38_longPAC.csv",             "ORG38",   "P3",   "(paPAC-paDMSO)-(ncPAC-ncDMSO)",    "both",
+  "ORG38_longSN38.csv",            "ORG38",   "P3",   "(snSN38-snDMSO)-(ncSN38-ncDMSO)",  "both",
+  "ORG38_ncPACvsDMSO_high.csv",    "ORG38",   "P3",   "(ncPAC-ncDMSO)",                   "high",
+  "ORG38_ncPACvsDMSO_low.csv",     "ORG38",   "P3",   "(ncPAC-ncDMSO)",                   "low",
+  "ORG38_ncPACvsDMSO.csv",         "ORG38",   "P3",   "(ncPAC-ncDMSO)",                   "both",
+  "ORG38_ncSN38vsDMSO_high.csv",   "ORG38",   "P3",   "(ncSN38-ncDMSO)",                  "high",
+  "ORG38_ncSN38vsDMSO_low.csv",    "ORG38",   "P3",   "(ncSN38-ncDMSO)",                  "low",
+  "ORG38_ncSN38vsDMSO.csv",        "ORG38",   "P3",   "(ncSN38-ncDMSO)",                  "both",
+  "ORG38_paDMSOvsDMSO.csv",        "ORG38",   "P3",   "(paDMSO-ncDMSO)",                  "both",
+  "ORG38_paPACvsDMSO_high.csv",    "ORG38",   "P3",   "(paPAC-paDMSO)",                   "high",
+  "ORG38_paPACvsDMSO_low.csv",     "ORG38",   "P3",   "(paPAC-paDMSO)",                   "low",
+  "ORG38_paPACvsDMSO.csv",         "ORG38",   "P3",   "(paPAC-paDMSO)",                   "both",
+  "ORG38_snDMSOvsDMSO.csv",        "ORG38",   "P3",   "(snDMSO-ncDMSO)",                  "both",
+  "ORG38_snSN38vsDMSO_high.csv",   "ORG38",   "P3",   "(snSN38-snDMSO)",                  "high",
+  "ORG38_snSN38vsDMSO_low.csv",    "ORG38",   "P3",   "(snSN38-snDMSO)",                  "low",
+  "ORG38_snSN38vsDMSO.csv",        "ORG38",   "P3",   "(snSN38-snDMSO)",                  "both",
+  "ORG49_longPAC.csv",             "ORG49",   "P3",   "(paPAC-paDMSO)-(ncPAC-ncDMSO)",    "both",
+  "ORG49_longSN38.csv",            "ORG49",   "P3",   "(snSN38-snDMSO)-(ncSN38-ncDMSO)",  "both",
+  "ORG49_ncPACvsDMSO_high.csv",    "ORG49",   "P3",   "(ncPAC-ncDMSO)",                   "high",
+  "ORG49_ncPACvsDMSO_low.csv",     "ORG49",   "P3",   "(ncPAC-ncDMSO)",                   "low",
+  "ORG49_ncPACvsDMSO.csv",         "ORG49",   "P3",   "(ncPAC-ncDMSO)",                   "both",
+  "ORG49_ncSN38vsDMSO_high.csv",   "ORG49",   "P3",   "(ncSN38-ncDMSO)",                  "high",
+  "ORG49_ncSN38vsDMSO.csv",        "ORG49",   "P3",   "(ncSN38-ncDMSO)",                  "both",
+  "ORG49_paDMSOvsDMSO.csv",        "ORG49",   "P3",   "(paDMSO-ncDMSO)",                  "both",
+  "ORG49_paPACvsDMSO_high.csv",    "ORG49",   "P3",   "(paPAC-paDMSO)",                   "high",
+  "ORG49_paPACvsDMSO_low.csv",     "ORG49",   "P3",   "(paPAC-paDMSO)",                   "low",
+  "ORG49_paPACvsDMSO.csv",         "ORG49",   "P3",   "(paPAC-paDMSO)",                   "both",
+  "ORG49_snDMSOvsDMSO.csv",        "ORG49",   "P3",   "(snDMSO-ncDMSO)",                  "both",
+  "ORG49_snSN38vsDMSO_high.csv",   "ORG49",   "P3",   "(snSN38-snDMSO)",                  "high",
+  "ORG49_snSN38vsDMSO_low.csv",    "ORG49",   "P3",   "(snSN38-snDMSO)",                  "low",
+  "ORG49_snSN38vsDMSO.csv",        "ORG49",   "P3",   "(snSN38-snDMSO)",                  "both",
+  "ORG66_longPAC.csv",             "ORG66",   "P3",   "(paPAC-paDMSO)-(ncPAC-ncDMSO)",    "both",
+  "ORG66_longSN38.csv",            "ORG66",   "P3",   "(snSN38-snDMSO)-(ncSN38-ncDMSO)",  "both",
+  "ORG66_ncPACvsDMSO_high.csv",    "ORG66",   "P3",   "(ncPAC-ncDMSO)",                   "high",
+  "ORG66_ncPACvsDMSO_low.csv",     "ORG66",   "P3",   "(ncPAC-ncDMSO)",                   "low",
+  "ORG66_ncPACvsDMSO.csv",         "ORG66",   "P3",   "(ncPAC-ncDMSO)",                   "both",
+  "ORG66_ncSN38vsDMSO_high.csv",   "ORG66",   "P3",   "(ncSN38-ncDMSO)",                  "high",
+  "ORG66_ncSN38vsDMSO_low.csv",    "ORG66",   "P3",   "(ncSN38-ncDMSO)",                  "low",
+  "ORG66_ncSN38vsDMSO.csv",        "ORG66",   "P3",   "(ncSN38-ncDMSO)",                  "both",
+  "ORG66_paDMSOvsDMSO.csv",        "ORG66",   "P3",   "(paDMSO-ncDMSO)",                  "both",
+  "ORG66_paPACvsDMSO_high.csv",    "ORG66",   "P3",   "(paPAC-paDMSO)",                   "high",
+  "ORG66_paPACvsDMSO_low.csv",     "ORG66",   "P3",   "(paPAC-paDMSO)",                   "low",
+  "ORG66_paPACvsDMSO.csv",         "ORG66",   "P3",   "(paPAC-paDMSO)",                   "both",
+  "ORG66_snDMSOvsDMSO.csv",        "ORG66",   "P3",   "(snDMSO-ncDMSO)",                  "both",
+  "ORG66_snSN38vsDMSO_high.csv",   "ORG66",   "P3",   "(snSN38-snDMSO)",                  "high",
+  "ORG66_snSN38vsDMSO_low.csv",    "ORG66",   "P3",   "(snSN38-snDMSO)",                  "low",
+  "ORG66_snSN38vsDMSO.csv",        "ORG66",   "P3",   "(snSN38-snDMSO)",                  "both"
+)
+
+### create master DEG table
+deg_database <- deg_manifest |>
+  mutate(
+    data = map2(file, plate, \(file_name, plate_id) {
+      suppressMessages(
+        read_csv(file.path("/Users/dalvinikita/Documents/7_GitHub/MACseq-SPLINTR-Project/data/DEgenes",plate_id,file_name),show_col_types = FALSE))
+    })
+  ) |>
+  unnest(data) |>
+  mutate(
+    result_id = row_number(),
+    significance = case_when(
+      adj.P.Val < 0.05 & logFC > 0 ~ "Upregulated",
+      adj.P.Val < 0.05 & logFC < 0 ~ "Downregulated",
+      TRUE ~ "Not significant"
+    )
+  )
+
+# FIX: also rename the limma columns so they match the names used by the
+# interactive table / details panel below (p_value, adj_p_value)
+deg_database <- deg_database |>
+  rename(
+    gene_symbol = "...1",
+    p_value     = "P.Value",
+    adj_p_value = "adj.P.Val"
+  )
+```
+
+<!-- FIX: the original static datatable() that was here has been removed.
+     It duplicated the interactive table below and referenced the old
+     P.Value / adj.P.Val column names. -->
+
+```{r expression-functions}
+read_voom_matrix <- function(filepath) {
+
+  voom_object <- readRDS(filepath)
+
+  if (is.matrix(voom_object)) {
+    expression_matrix <- voom_object
+
+  } else if (is.data.frame(voom_object)) {
+    expression_matrix <- as.matrix(voom_object)
+
+  } else if (
+    is.list(voom_object) &&
+    "E" %in% names(voom_object)
+  ) {
+    expression_matrix <- voom_object$E
+
+  } else {
+    stop(
+      "Could not find an expression matrix in: ",
+      filepath,
+      ". The RDS should contain a matrix, data frame, ",
+      "or voom object with an $E component."
+    )
+  }
+
+  storage.mode(expression_matrix) <- "numeric"
+
+  if (is.null(rownames(expression_matrix))) {
+    stop(
+      "Expression matrix has no gene row names: ",
+      filepath
+    )
+  }
+
+  if (is.null(colnames(expression_matrix))) {
+    stop(
+      "Expression matrix has no sample column names: ",
+      filepath
+    )
+  }
+
+  expression_matrix
+}
+```
+
+```{r expression-manifest}
+expression_manifest <- tribble(
+  ~plate, ~organoid, ~filepath,
+
+  "P1",   "ORG38",  "/Users/dalvinikita/Documents/7_GitHub/MACseq-SPLINTR-Project/output/P1/org38_voom_matrix.rds",
+
+  "P1",   "ORG66",  "/Users/dalvinikita/Documents/7_GitHub/MACseq-SPLINTR-Project/output/P1/org66_voom_matrix.rds",
+
+  "P1",   "ORG49",  "/Users/dalvinikita/Documents/7_GitHub/MACseq-SPLINTR-Project/output/P1/org49_voom_matrix.rds",
+  
+  "P2",   "ORG38",  "/Users/dalvinikita/Documents/7_GitHub/MACseq-SPLINTR-Project/output/P2/org38_voom_matrix_p2.rds",
+
+  "P2",   "ORG66",  "/Users/dalvinikita/Documents/7_GitHub/MACseq-SPLINTR-Project/output/P2/org66_voom_matrix_p2.rds",
+
+  "P2",   "ORG49",  "/Users/dalvinikita/Documents/7_GitHub/MACseq-SPLINTR-Project/output/P2/org49_voom_matrix_p2.rds",
+  
+  "P3",   "ORG38",  "/Users/dalvinikita/Documents/7_GitHub/MACseq-SPLINTR-Project/output/P3/org38_voom_matrix_p3.rds",
+
+  "P3",   "ORG66",  "/Users/dalvinikita/Documents/7_GitHub/MACseq-SPLINTR-Project/output/P3/org66_voom_matrix_p3.rds",
+
+  "P3",   "ORG49",  "/Users/dalvinikita/Documents/7_GitHub/MACseq-SPLINTR-Project/output/P3/org49_voom_matrix_p3.rds"
+)
+
+missing_expression_files <- expression_manifest |>
+  filter(!file.exists(filepath))
+
+if (nrow(missing_expression_files) > 0) {
+  stop(
+    "The following expression files could not be found:\n",
+    paste(missing_expression_files$filepath, collapse = "\n")
+  )
+}
+```
+
+```{r load-expression}
+expression_list <- expression_manifest |>
+  mutate(
+    matrix_key = paste(plate, organoid, sep = "_"),
+    expression_matrix = map(filepath, read_voom_matrix)
+  ) |>
+  select(matrix_key, expression_matrix) |>
+  deframe()
+
+names(expression_list)
+```
+
+```{r load-metadata}
+metadata_p1<-read.csv("/Volumes/bioinf/home/ndalvi/MACseq_PMC228/metadata/PMC228.csv",header=T) %>%
+  arrange("Barcode") %>%
+  mutate(id=gsub("Plate","",Plate_ID)) %>%
+  mutate(label=paste0(Treatment_1," ","(",Well_ID,")")) %>%
+  mutate(interaction_condition=paste0(Drug,".",SPLINTR)) %>%
+  mutate(analysis_condition=paste0(Organoid,".",SPLINTR,".",Time))
+
+metadata_p2<-read.csv("/Users/dalvinikita/Documents/11_MACseq_PMMSq042/PMMSq042.csv",header=T) %>%
+  arrange("Barcode") %>%
+  mutate(id=gsub("Plate","",Plate_ID)) %>%
+  mutate(Treatment_Combination=paste0(substr(Cell_type,1,2),'_',substr(Treatment_1,1,4))) %>%
+  mutate(label=paste0(Treatment_Combination,"_",Well_ID)) %>%
+  mutate(Concentration_1=as.factor(Concentration_1)) %>%
+  mutate(SPLINTR = str_sub(Cell_type,-1,-1)) %>%
+  mutate(group = paste0(Treatment_Combination,'.',SPLINTR)) %>%
+  mutate(combined_id = paste0(Cell_type, '_', Treatment_1))
+
+metadata_p3<-read.csv("/Users/dalvinikita/Documents/13_MACseq_PMMSq057/metadata/PMMSq057_metadata.csv",header=T) %>%
+  arrange("Barcode") %>%
+  mutate(id=gsub("Plate","",Plate_ID)) %>%
+  mutate(Treatment_Combination=paste0(PreTreatment,'_',substr(Treatment_1,1,4))) %>%
+  mutate(label=paste0(Treatment_Combination,"_",Well_ID)) %>%
+  mutate(Concentration_1=as.factor(Concentration_1)) %>%
+  mutate(group = paste0(Treatment_Combination,'.',SPLINTR))
+
+metadata_list <- list(
+  P1 = metadata_p1,
+  P2 = metadata_p2,
+  P3 = metadata_p3 
+)
+```
+
+
+```{r prepare-metadata}
+metadata_list <- list(
+
+  P1 = metadata_p1 |>
+    mutate(
+      label = as.character(label),
+      group = case_when(
+        str_detect(Treatment_1, "^PAC") ~ "PACLITAXEL",
+        str_detect(Treatment_1, "^SN38") ~ "SN38",
+        Treatment_1 == "DMSO" ~ "DMSO",
+        TRUE ~ NA_character_
+      ),
+      organoid = str_to_upper(Organoid),
+      plate = "P1"
+    ) |>
+    filter(!is.na(organoid), !is.na(group)),
+
+  P2 = metadata_p2 |>
+    mutate(
+      label = as.character(label),
+      group = sub(
+        "_[A-H][0-9]{2}$",
+        "",
+        label
+      ),
+      organoid = str_to_upper(Organoid),
+      plate = "P2"
+    ) |>
+    filter(!is.na(organoid), !str_detect(group, "^NA_")),
+
+  # FIX: P3 groups are now built from PreTreatment + Treatment_1 with
+  # case-insensitive matching, so they always equal the names used in
+  # contrast_groups (NC_/Pa_/SN_ + DMSO/Pacl/SN38). The label (used to match
+  # voom columns) is left untouched.
+  P3 = metadata_p3 |>
+    mutate(
+      label = as.character(label),
+      pre_code = case_when(
+        str_detect(PreTreatment, regex("^(nc|naive)", ignore_case = TRUE)) ~ "NC",
+        str_detect(PreTreatment, regex("^pa", ignore_case = TRUE)) ~ "Pa",
+        str_detect(PreTreatment, regex("^sn", ignore_case = TRUE)) ~ "SN",
+        TRUE ~ NA_character_
+      ),
+      treat_code = case_when(
+        str_detect(Treatment_1, regex("^dmso", ignore_case = TRUE)) ~ "DMSO",
+        str_detect(Treatment_1, regex("^pac", ignore_case = TRUE)) ~ "Pacl",
+        str_detect(Treatment_1, regex("^sn", ignore_case = TRUE)) ~ "SN38",
+        TRUE ~ NA_character_
+      ),
+      group = if_else(
+        is.na(pre_code) | is.na(treat_code),
+        NA_character_,
+        paste(pre_code, treat_code, sep = "_")
+      ),
+      organoid = str_to_upper(Organoid),
+      plate = "P3"
+    ) |>
+    filter(!is.na(organoid), !is.na(group))
+)
+```
+
+```{r contrast-lookup}
+contrast_groups <- tribble(
+  ~plate, ~contrast, ~group, ~plot_label, ~plot_order,
+  "P1", "(ncPAC-ncDMSO)", "DMSO", "DMSO", 1,
+  "P1", "(ncPAC-ncDMSO)", "PACLITAXEL", "Paclitaxel", 2,
+  "P1", "(ncSN38-ncDMSO)", "DMSO", "DMSO", 1,
+  "P1", "(ncSN38-ncDMSO)", "SN38", "SN38", 2,
+
+  "P2", "(ncPAC-ncDMSO)", "NC_DMSO", "Naive DMSO", 1,
+  "P2", "(ncPAC-ncDMSO)", "NC_Pacl", "Naive + paclitaxel", 2,
+  "P2", "(ncSN38-ncDMSO)", "NC_DMSO", "Naive DMSO", 1,
+  "P2", "(ncSN38-ncDMSO)", "NC_SN38", "Naive + SN38", 2,
+  "P2", "(paDMSO-ncDMSO)", "NC_DMSO", "Naive DMSO", 1,
+  "P2", "(paDMSO-ncDMSO)", "Pa_DMSO", "PAC-pretreated DMSO", 2,
+  "P2", "(paPAC-paDMSO)", "Pa_DMSO", "PAC-pretreated DMSO", 1,
+  "P2", "(paPAC-paDMSO)", "Pa_Pacl", "PAC rechallenge", 2,
+  "P2", "(snDMSO-ncDMSO)", "NC_DMSO", "Naive DMSO", 1,
+  "P2", "(snDMSO-ncDMSO)", "SN_DMSO", "SN38-pretreated DMSO", 2,
+  "P2", "(snSN38-snDMSO)", "SN_DMSO", "SN38-pretreated DMSO", 1,
+  "P2", "(snSN38-snDMSO)", "SN_SN38", "SN38 rechallenge", 2,
+
+  "P2", "(paPAC-paDMSO)-(ncPAC-ncDMSO)", "NC_DMSO", "Naive DMSO", 1,
+  "P2", "(paPAC-paDMSO)-(ncPAC-ncDMSO)", "NC_Pacl", "Naive + paclitaxel", 2,
+  "P2", "(paPAC-paDMSO)-(ncPAC-ncDMSO)", "Pa_DMSO", "PAC-pretreated DMSO", 3,
+  "P2", "(paPAC-paDMSO)-(ncPAC-ncDMSO)", "Pa_Pacl", "PAC rechallenge", 4,
+  "P2", "(snSN38-snDMSO)-(ncSN38-ncDMSO)", "NC_DMSO", "Naive DMSO", 1,
+  "P2", "(snSN38-snDMSO)-(ncSN38-ncDMSO)", "NC_SN38", "Naive + SN38", 2,
+  "P2", "(snSN38-snDMSO)-(ncSN38-ncDMSO)", "SN_DMSO", "SN38-pretreated DMSO", 3,
+  "P2", "(snSN38-snDMSO)-(ncSN38-ncDMSO)", "SN_SN38", "SN38 rechallenge", 4,
+  
+  "P3", "(ncPAC-ncDMSO)", "NC_DMSO", "Naive DMSO", 1,
+  "P3", "(ncPAC-ncDMSO)", "NC_Pacl", "Naive + paclitaxel", 2,
+  "P3", "(ncSN38-ncDMSO)", "NC_DMSO", "Naive DMSO", 1,
+  "P3", "(ncSN38-ncDMSO)", "NC_SN38", "Naive + SN38", 2,
+  "P3", "(paDMSO-ncDMSO)", "NC_DMSO", "Naive DMSO", 1,
+  "P3", "(paDMSO-ncDMSO)", "Pa_DMSO", "PAC-pretreated DMSO", 2,
+  "P3", "(paPAC-paDMSO)", "Pa_DMSO", "PAC-pretreated DMSO", 1,
+  "P3", "(paPAC-paDMSO)", "Pa_Pacl", "PAC rechallenge", 2,
+  "P3", "(snDMSO-ncDMSO)", "NC_DMSO", "Naive DMSO", 1,
+  "P3", "(snDMSO-ncDMSO)", "SN_DMSO", "SN38-pretreated DMSO", 2,
+  "P3", "(snSN38-snDMSO)", "SN_DMSO", "SN38-pretreated DMSO", 1,
+  "P3", "(snSN38-snDMSO)", "SN_SN38", "SN38 rechallenge", 2,
+
+  "P3", "(paPAC-paDMSO)-(ncPAC-ncDMSO)", "NC_DMSO", "Naive DMSO", 1,
+  "P3", "(paPAC-paDMSO)-(ncPAC-ncDMSO)", "NC_Pacl", "Naive + paclitaxel", 2,
+  "P3", "(paPAC-paDMSO)-(ncPAC-ncDMSO)", "Pa_DMSO", "PAC-pretreated DMSO", 3,
+  "P3", "(paPAC-paDMSO)-(ncPAC-ncDMSO)", "Pa_Pacl", "PAC rechallenge", 4,
+  "P3", "(snSN38-snDMSO)-(ncSN38-ncDMSO)", "NC_DMSO", "Naive DMSO", 1,
+  "P3", "(snSN38-snDMSO)-(ncSN38-ncDMSO)", "NC_SN38", "Naive + SN38", 2,
+  "P3", "(snSN38-snDMSO)-(ncSN38-ncDMSO)", "SN_DMSO", "SN38-pretreated DMSO", 3,
+  "P3", "(snSN38-snDMSO)-(ncSN38-ncDMSO)", "SN_SN38", "SN38 rechallenge", 4
+)
+```
+
+```{r check-contrast-lookup}
+undefined_contrasts <- setdiff(
+  unique(deg_database$contrast),
+  contrast_groups$contrast
+)
+
+if (length(undefined_contrasts) > 0) {
+  warning(
+    "The following contrasts are missing from contrast_lookup: ",
+    paste(undefined_contrasts, collapse = ", ")
+  )
+}
+```
+
+```{r extraction-function}
+get_gene_expression <- function(
+    gene,
+    plate,
+    organoid,
+    contrast,
+    concentration = "both"
+) {
+  # FIX: copy arguments into differently named variables so they are never
+  # masked by same-named columns inside filter()
+  plate_id    <- plate
+  organoid_id <- organoid
+  contrast_id <- contrast
+
+  matrix_key <- paste(plate_id, organoid_id, sep = "_")
+  expression_matrix <- expression_list[[matrix_key]]
+  if (is.null(expression_matrix)) {
+    stop("No expression matrix found for ", matrix_key)
+  }
+  if (!gene %in% rownames(expression_matrix)) {
+    stop(gene, " is not present in ", matrix_key)
+  }
+  metadata <- metadata_list[[plate_id]]
+  if (is.null(metadata)) stop("No metadata found for ", plate_id)
+
+  metadata <- metadata |>
+    filter(
+      organoid == organoid_id,
+      label %in% colnames(expression_matrix)
+    )
+  if (nrow(metadata) == 0) {
+    stop("No metadata samples matched ", matrix_key)
+  }
+
+  groups_to_plot <- contrast_groups |>
+    filter(
+      plate == plate_id,
+      contrast == contrast_id
+    ) |>
+    arrange(plot_order)
+  if (nrow(groups_to_plot) == 0) {
+    stop("No contrast mapping found for ", plate_id, " / ", contrast_id)
+  }
+
+  plot_data <- tibble(
+    label = colnames(expression_matrix),
+    expression = as.numeric(expression_matrix[gene, ])
+  ) |>
+    inner_join(
+      metadata |> select(label, group, organoid, everything()),
+      by = "label"
+    ) |>
+    inner_join(
+      groups_to_plot |> select(group, plot_label, plot_order),
+      by = "group"
+    )
+  if (nrow(plot_data) == 0) {
+    stop(
+      "No samples matched the required groups. Required: ",
+      paste(groups_to_plot$group, collapse = ", "),
+      ". Available: ", paste(sort(unique(metadata$group)), collapse = ", ")
+    )
+  }
+  plot_data |>
+    mutate(
+      plot_label = factor(plot_label, levels = groups_to_plot$plot_label)
+    )
+}
+```
+
+
+```{r table-filters}
+fluidRow(
+  column(
+    width = 4,
+    selectInput(
+      inputId = "plate_filter",
+      label = "Plate",
+      choices = c(
+        "All plates",
+        sort(unique(deg_database$plate))
+      ),
+      selected = "All plates"
+    )
+  ),
+  column(
+    width = 4,
+    selectInput(
+      inputId = "organoid_filter",
+      label = "Organoid",
+      choices = c(
+        "All organoids",
+        sort(unique(deg_database$organoid))
+      ),
+      selected = "All organoids"
+    )
+  ),
+  column(
+    width = 4,
+    selectInput(
+      inputId = "significance_filter",
+      label = "Direction",
+      choices = c(
+        "All results",
+        "Upregulated",
+        "Downregulated",
+        "Not significant"
+      ),
+      selected = "All results"
+    )
+  )
+)
+```
+
+```{r reactive-deg-data}
+filtered_deg_database <- reactive({
+
+  table_data <- deg_database
+
+  if (input$plate_filter != "All plates") {
+    table_data <- table_data |>
+      filter(plate == input$plate_filter)
+  }
+
+  if (input$organoid_filter != "All organoids") {
+    table_data <- table_data |>
+      filter(organoid == input$organoid_filter)
+  }
+
+  if (input$significance_filter != "All results") {
+    table_data <- table_data |>
+      filter(significance == input$significance_filter)
+  }
+
+  table_data
+})
+```
+
+```{r deg_table}
+# FIX: removed output.var="deg_table" from the chunk header. That option
+# captured the renderDT() object into a variable instead of displaying it,
+# so the table output (and its click handler) was never shown.
+renderDT({
+
+  display_data <- filtered_deg_database() |>
+    select(
+      result_id,
+      gene_symbol,
+      plate,
+      organoid,
+      contrast,
+      concentration,
+      logFC,
+      p_value,
+      adj_p_value,
+      significance
+    )
+
+  datatable(
+    display_data,
+    rownames = FALSE,
+    filter = "top",
+    selection = list(
+      mode = "single",
+      selected = 1,
+      target = "row"
+    ),
+    extensions = c("Buttons", "FixedHeader"),
+    callback = JS("
+      // Send the stable hidden result_id to Shiny on every row click.
+      table.on('click', 'tbody tr', function() {
+        var rowData = table.row(this).data();
+        if (rowData) {
+          Shiny.setInputValue(
+            'selected_result_id',
+            rowData[0],
+            {priority: 'event'}
+          );
+        }
+      });
+
+      // Populate the details and plot when the table first renders.
+      var firstRow = table.row(0).data();
+      if (firstRow) {
+        Shiny.setInputValue(
+          'selected_result_id',
+          firstRow[0],
+          {priority: 'event'}
+        );
+      }
+    "),
+    options = list(
+      pageLength = 15,
+      scrollX = TRUE,
+      fixedHeader = TRUE,
+      dom = "Bfrtip",
+      buttons = c("copy", "csv", "excel"),
+      columnDefs = list(
+        list(visible = FALSE, targets = 0)
+      )
+    )
+  ) |>
+    formatRound("logFC", digits = 2) |>
+    formatSignif(
+      c("p_value", "adj_p_value"),
+      digits = 3
+    ) |>
+    formatStyle(
+      "significance",
+      color = styleEqual(
+        c("Upregulated", "Downregulated", "Not significant"),
+        c("#B2182B", "#2166AC", "#666666")
+      )
+    )
+})
+```
+
+```{r selected-result}
+selected_result <- reactive({
+  req(input$selected_result_id)
+
+  result <- deg_database |>
+    filter(result_id == as.integer(input$selected_result_id))
+
+  validate(
+    need(nrow(result) == 1, "The selected DEG result could not be identified.")
+  )
+
+  result
+})
+
+```
+
+```{r selected_details}
+renderUI({
+
+  result <- selected_result()
+
+  tags$div(
+    class = "selected-gene-panel",
+    tags$h3(result$gene_symbol[[1]]),
+    tags$p(tags$b("Plate: "), result$plate[[1]]),
+    tags$p(tags$b("Organoid: "), result$organoid[[1]]),
+    tags$p(tags$b("Contrast: "), result$contrast[[1]]),
+    tags$p(tags$b("logFC: "), round(result$logFC[[1]], 3)),
+    tags$p(
+      tags$b("Adjusted P-value: "),
+      signif(result$adj_p_value[[1]], 3)
+    )
+  )
+})
+```
+
+```{r gene_plot, fig.height=5}
+renderPlot({
+
+  result <- selected_result()
+
+  plot_data <- tryCatch(
+    {
+      get_gene_expression(
+        gene = result$gene_symbol[[1]],
+        plate = result$plate[[1]],
+        organoid = result$organoid[[1]],
+        contrast = result$contrast[[1]],
+        concentration = result$concentration[[1]]
+      )
+    },
+    error = function(e) {
+      validate(need(FALSE, e$message))
+    }
+  )
+
+  validate(
+    need(
+      nrow(plot_data) > 0,
+      "No matching samples were found."
+    )
+  )
+
+  number_of_groups <- n_distinct(plot_data$plot_label)
+  plot_colours <- if (number_of_groups == 2) {
+    c("#277998", "#B34B42")
+  } else {
+    c("#277998", "#72AFC5", "#D9877F", "#B34B42")
+  }
+
+  ggplot(
+    plot_data,
+    aes(
+      x = plot_label,
+      y = expression,
+      fill = plot_label,
+      colour = plot_label
+    )
+  ) +
+    geom_boxplot(
+      width = 0.55,
+      alpha = 0.4,
+      outlier.shape = NA
+    ) +
+    geom_jitter(
+      width = 0.1,
+      size = 2.8
+    ) +
+    scale_fill_manual(
+      values = plot_colours
+    ) +
+    scale_colour_manual(
+      values = plot_colours
+    ) +
+    theme_bw() +
+    theme(
+      legend.position = "none",
+      panel.grid.minor = element_blank(),
+      panel.grid.major.x = element_blank(),
+      axis.text.x = element_text(
+        angle = ifelse(number_of_groups > 2, 25, 0),
+        hjust = ifelse(number_of_groups > 2, 1, 0.5)
+      )
+    ) +
+    labs(
+      title = result$gene_symbol[[1]],
+      subtitle = paste(
+        result$plate[[1]],
+        result$organoid[[1]],
+        result$contrast[[1]],
+        sep = " — "
+      ),
+      x = NULL,
+      y = "Voom-normalised expression"
+    )
+})
+```
+
+<style>
+body {
+  background-color: #f7f9fb;
+  color: #17202a;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+h1, h2, h3, h4 {
+  color: #26394b;
+  font-weight: 500;
+}
+
+.control-label {
+  color: #637083;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.form-control,
+.selectize-input {
+  border: 1px solid #cbd3dd;
+  border-radius: 6px;
+  background-color: #ffffff;
+}
+
+.selected-gene-panel,
+.plot-panel {
+  background-color: #ffffff;
+  border: 1px solid #d8dee6;
+  border-radius: 8px;
+  padding: 18px;
+  margin-top: 15px;
+}
+
+table.dataTable thead th {
+  background-color: #ffffff;
+  color: #536174;
+  border-bottom: 1px solid #d8dee6;
+}
+
+table.dataTable tbody td {
+  border-bottom: 1px solid #edf0f4;
+}
+
+table.dataTable.hover tbody tr:hover,
+table.dataTable.display tbody tr:hover {
+  background-color: #f0f6ff !important;
+}
+
+table.dataTable tbody tr.selected,
+table.dataTable tbody tr.selected td {
+  background-color: #e3efff !important;
+  color: #17202a !important;
+}
+</style>

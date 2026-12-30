@@ -1,0 +1,1188 @@
+---
+title: "Untitled"
+output: html_document
+date: "2026-08-19"
+--- 
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+knitr::opts_knit$set(root.dir = '/Users/dalvinikita/Documents/7_GitHub/MACseq-SPLINTR-Project/')
+```
+
+```{r}
+library(tidyverse)
+```
+
+```{r}
+### ORG38 SN38 P1 data
+metadata<-read.csv("/Volumes/bioinf/home/ndalvi/MACseq_PMC228/metadata/PMC228.csv",header=T) %>%
+  arrange("Barcode") %>%
+  mutate(id=gsub("Plate","",Plate_ID)) %>%
+  mutate(label=paste0(Treatment_1," ","(",Well_ID,")")) %>%
+  mutate(interaction_condition=paste0(Drug,".",SPLINTR)) %>%
+  mutate(analysis_condition=paste0(Organoid,".",SPLINTR,".",Time))
+
+sampleinfo <- metadata %>%
+  filter(Organoid=="ORG38") %>%
+  filter(Time=="48H") %>%
+  filter(Drug=="DMSO" | Drug=="SN38")
+
+org38_p1_v <- readRDS('/Users/dalvinikita/Documents/7_GitHub/MACseq-SPLINTR-Project/output/P1/org38_voom_matrix.rds')
+org38_p1_v_SN38 <- org38_p1_v[,sampleinfo$label]
+```
+
+```{r, fig.width=10}
+glycolysis_genes <- c("HK2", "PFKP", "ALDOA", "PKM", "LDHA","SLC2A1")
+
+plot_df <- org38_p1_v_SN38$E[glycolysis_genes, ] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(sampleinfo, by = "label")
+
+ggplot(plot_df, aes(x = Drug, y = expression, fill = Drug)) +
+  geom_boxplot(outlier.shape = NA) +
+  geom_jitter(width = 0.15, size = 2) +
+  facet_wrap(~gene, scales = "free_y") +
+  theme_classic()+
+  theme(axis.text.x=element_text(angle=90, vjust=1, hjust=1)) +
+  labs(x = NULL, y = "Voom-normalised expression")
+```
+
+```{r, fig.width=10}
+oxphos_genes <- c("NDUFS1", "NDUFB8", "SDHB", "UQCRC2", "UQCRFS1", "COX4I1", "ATP5F1A", "ATP5MC1")
+
+plot_df <- org38_p1_v_SN38$E[oxphos_genes, ] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(sampleinfo, by = "label")
+
+ggplot(plot_df, aes(x = Drug, y = expression, fill = Drug)) +
+  geom_boxplot(outlier.shape = NA) +
+  geom_jitter(width = 0.15, size = 2) +
+  facet_wrap(~gene, scales = "free_y") +
+  theme_classic()+
+  theme(axis.text.x=element_text(angle=90, vjust=1, hjust=1)) +
+  labs(x = NULL, y = "Voom-normalised expression")
+```
+
+```{r}
+### ORG38 SN38 P1 data
+metadata_2<-read.csv("/Users/dalvinikita/Documents/11_MACseq_PMMSq042/PMMSq042.csv",header=T) %>%
+  arrange("Barcode") %>%
+  mutate(id=gsub("Plate","",Plate_ID)) %>%
+  mutate(Treatment_Combination=paste0(substr(Cell_type,1,2),'_',substr(Treatment_1,1,4))) %>%
+  mutate(label=paste0(Treatment_Combination,"_",Well_ID)) %>%
+  mutate(Concentration_1=as.factor(Concentration_1)) %>%
+  mutate(SPLINTR = str_sub(Cell_type,-1,-1)) %>%
+  mutate(group = paste0(Treatment_Combination,'.',SPLINTR)) %>%
+  mutate(combined_id = paste0(Cell_type, '_', Treatment_1))
+
+sampleinfo_p2 <- metadata_2 %>%
+  filter(Organoid=="ORG38") %>%
+  filter(Time=="48") %>%
+  filter(Treatment_Combination=="NC_DMSO" | Treatment_Combination=="NC_SN38" | Treatment_Combination=="SN_DMSO" | Treatment_Combination=="SN_SN38")
+
+org38_p2_v <- readRDS('/Users/dalvinikita/Documents/7_GitHub/MACseq-SPLINTR-Project/output/P2/org38_voom_matrix_p2.rds')
+org38_p2_v_SN38 <- org38_p2_v[,sampleinfo_p2$label]
+```
+
+```{r, fig.width=10}
+glycolysis_genes <- c("HK2", "PFKP", "ALDOA", "PKM", "LDHA","SLC2A1")
+
+plot_df <- org38_p2_v_SN38$E[glycolysis_genes, ] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(sampleinfo_p2, by = "label")
+
+ggplot(plot_df, aes(x = Treatment_Combination, y = expression, fill = Treatment_1)) +
+  geom_boxplot(outlier.shape = NA) +
+  geom_jitter(width = 0.15, size = 2) +
+  facet_wrap(~gene, scales = "free_y") +
+  theme_classic()+
+  theme(axis.text.x=element_text(angle=90, vjust=1, hjust=1)) +
+  labs(x = NULL, y = "Voom-normalised expression")
+```
+
+```{r, fig.width=10}
+oxphos_genes <- c("NDUFS1", "NDUFB8", "SDHB", "UQCRC2", "UQCRFS1", "COX4I1", "ATP5F1A", "ATP5MC1")
+
+plot_df <- org38_p2_v_SN38$E[oxphos_genes, ] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(sampleinfo_p2, by = "label")
+
+ggplot(plot_df, aes(x = Treatment_Combination, y = expression, fill = Treatment_1)) +
+  geom_boxplot(outlier.shape = NA) +
+  geom_jitter(width = 0.15, size = 2) +
+  facet_wrap(~gene, scales = "free_y") +
+  theme_classic()+
+  theme(axis.text.x=element_text(angle=90, vjust=1, hjust=1)) +
+  labs(x = NULL, y = "Voom-normalised expression")
+```
+
+```{r}
+metadata_3<-read.csv("/Users/dalvinikita/Documents/13_MACseq_PMMSq057/metadata/PMMSq057_metadata.csv",header=T) %>%
+  arrange("Barcode") %>%
+  mutate(id=gsub("Plate","",Plate_ID)) %>%
+  mutate(Treatment_Combination=paste0(PreTreatment,'_',substr(Treatment_1,1,4))) %>%
+  mutate(label=as.factor(paste0(Treatment_Combination,"_",Well_ID))) %>%
+  mutate(Concentration_1=as.factor(Concentration_1)) %>%
+  mutate(group = paste0(Treatment_Combination,'.',SPLINTR))
+
+sampleinfo_p3 <- metadata_3 %>%
+  filter(Organoid=="Org38")
+
+org38_p3_v <- readRDS('/Users/dalvinikita/Documents/7_GitHub/MACseq-SPLINTR-Project/output/P3/org38_voom_matrix_p3.rds')
+```
+
+```{r, fig.width=10}
+glycolysis_genes <- c("HK2", "PFKP", "ALDOA", "PKM", "LDHA","SLC2A1")
+
+plot_df <- org38_p3_v$E[glycolysis_genes,] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(sampleinfo_p3, by = "label") 
+
+plot_df <- plot_df %>%
+  filter(Treatment_Combination %in% c("NC_DMSO", "NC_SN38", "SN38_DMSO", "SN38_SN38"))
+
+ggplot(plot_df, aes(x = Treatment_Combination, y = expression, fill = Treatment_1)) +
+  geom_boxplot(outlier.shape = NA) +
+  geom_jitter(width = 0.15, size = 2) +
+  facet_wrap(~gene, scales = "free_y") +
+  theme_classic()+
+  theme(axis.text.x=element_text(angle=90, vjust=1, hjust=1)) +
+  labs(x = NULL, y = "Voom-normalised expression")
+```
+
+```{r, fig.width=10}
+oxphos_genes <- c("NDUFS1", "NDUFB8", "SDHB", "UQCRC2", "UQCRFS1", "COX4I1", "ATP5F1A", "ATP5MC1")
+
+plot_df <- org38_p3_v$E[oxphos_genes,] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(sampleinfo_p3, by = "label") 
+
+plot_df <- plot_df %>%
+  filter(Treatment_Combination %in% c("NC_DMSO", "NC_SN38", "SN38_DMSO", "SN38_SN38"))
+
+ggplot(plot_df, aes(x = Treatment_Combination, y = expression, fill = Treatment_1)) +
+  geom_boxplot(outlier.shape = NA) +
+  geom_jitter(width = 0.15, size = 2) +
+  facet_wrap(~gene, scales = "free_y") +
+  theme_classic()+
+  theme(axis.text.x=element_text(angle=90, vjust=1, hjust=1)) +
+  labs(x = NULL, y = "Voom-normalised expression")
+```
+
+# SN38
+
+## Glycolysis 
+
+```{r, fig.width=18, fig.height=12}
+
+glycolysis_genes <- c("HK2", "PFKP", "ALDOA", "PKM", "LDHA","SLC2A1")
+
+#P1 
+df_p1 <- org38_p1_v$E[glycolysis_genes, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata %>% dplyr::select(label, Treatment_1),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P1")
+df_p1 <- df_p1 %>%
+  mutate(Treatment_Combination = paste(Treatment_1)) %>%
+  mutate(Treatment_Combination= gsub("SN38_IC50", "NC_SN38", Treatment_Combination))  %>%
+  mutate(Treatment_Combination= gsub("DMSO", "NC_DMSO", Treatment_Combination)) 
+
+# P2
+df_p2 <- org38_p2_v$E[glycolysis_genes, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata_2 %>% dplyr::select(label, Treatment_Combination),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P2")
+
+
+# P3
+df_p3 <- org38_p3_v$E[glycolysis_genes, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata_3 %>% dplyr::select(label, Treatment_Combination),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P3")
+
+plot_df <- bind_rows(df_p1, df_p2, df_p3)
+plot_df <- plot_df %>%
+  filter(Treatment_Combination %in% c("DMSO","SN38_IC50","NC_DMSO", "NC_SN38","SN_DMSO","SN_SN38", "SN38_DMSO", "SN38_SN38")) %>%
+  mutate(Treatment_Combination= gsub("SN_SN38", "SN38_SN38", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("SN_DMSO", "SN38_DMSO", Treatment_Combination)) 
+
+plot <- ggplot(plot_df,
+       aes(x = Timepoint,y = expression, fill = Treatment_Combination)) +
+  geom_boxplot(outlier.shape = NA) +
+  #geom_jitter(aes(color = Treatment_Combination),width = 0.15,size = 2) +
+  facet_wrap(~gene) +
+  theme_classic() +
+  labs(
+    x = NULL,
+    y = "Voom-normalised expression",
+    title = "Glycolysis genes"
+  )
+
+plot
+  
+```
+
+## OXPHOS 
+
+```{r, fig.width=18, fig.height=12}
+
+oxphos_genes <- c("NDUFS1", "NDUFB8", "SDHB", "UQCRC2", "UQCRFS1", "COX4I1", "ATP5F1A", "ATP5MC1")
+
+#P1 
+df_p1 <- org38_p1_v$E[oxphos_genes, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata %>% dplyr::select(label, Treatment_1),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P1")
+df_p1 <- df_p1 %>%
+  mutate(Treatment_Combination = paste(Treatment_1)) %>%
+  mutate(Treatment_Combination= gsub("SN38_IC50", "NC_SN38", Treatment_Combination))  %>%
+  mutate(Treatment_Combination= gsub("DMSO", "NC_DMSO", Treatment_Combination)) 
+
+# P2
+df_p2 <- org38_p2_v$E[oxphos_genes, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata_2 %>% dplyr::select(label, Treatment_Combination),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P2")
+
+
+# P3
+df_p3 <- org38_p3_v$E[oxphos_genes, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata_3 %>% dplyr::select(label, Treatment_Combination),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P3")
+
+plot_df <- bind_rows(df_p1, df_p2, df_p3)
+plot_df <- plot_df %>%
+  filter(Treatment_Combination %in% c("DMSO","SN38_IC50","NC_DMSO", "NC_SN38","SN_DMSO","SN_SN38", "SN38_DMSO", "SN38_SN38")) %>%
+  mutate(Treatment_Combination= gsub("SN_SN38", "SN38_SN38", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("SN_DMSO", "SN38_DMSO", Treatment_Combination)) 
+
+plot <- ggplot(plot_df,
+       aes(x = Timepoint,y = expression, fill = Treatment_Combination)) +
+  geom_boxplot(outlier.shape = NA) +
+  #geom_jitter(aes(color = Treatment_Combination),width = 0.15,size = 2) +
+  facet_wrap(~gene) +
+  theme_classic() +
+  labs(
+    x = NULL,
+    y = "Voom-normalised expression",
+    title = "OXPHOS genes"
+  )
+
+plot
+  
+```
+
+## Fatty Acid Metabolism
+
+```{r, fig.width=18, fig.height=12}
+
+fatty_acid_metabolism_genes <- c("CPT1A", "ACADM", "ACADVL", "HADHA", "HADHB", "COL11A1", "DDR2", "AMPK")
+
+#P1 
+genes_present <- fatty_acid_metabolism_genes[fatty_acid_metabolism_genes %in% rownames(org38_p1_v$E)]
+df_p1 <- org38_p1_v$E[genes_present, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata %>% dplyr::select(label, Treatment_1),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P1")
+df_p1 <- df_p1 %>%
+  mutate(Treatment_Combination = paste(Treatment_1)) %>%
+  mutate(Treatment_Combination= gsub("SN38_IC50", "NC_SN38", Treatment_Combination))  %>%
+  mutate(Treatment_Combination= gsub("DMSO", "NC_DMSO", Treatment_Combination)) 
+
+# P2
+genes_present <- fatty_acid_metabolism_genes[fatty_acid_metabolism_genes %in% rownames(org38_p2_v$E)]
+df_p2 <- org38_p2_v$E[genes_present, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata_2 %>% dplyr::select(label, Treatment_Combination),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P2")
+
+
+# P3
+genes_present <- fatty_acid_metabolism_genes[fatty_acid_metabolism_genes %in% rownames(org38_p3_v$E)]
+df_p3 <- org38_p3_v$E[genes_present, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata_3 %>% dplyr::select(label, Treatment_Combination),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P3")
+
+plot_df <- bind_rows(df_p1, df_p2, df_p3)
+plot_df <- plot_df %>%
+  filter(Treatment_Combination %in% c("DMSO","SN38_IC50","NC_DMSO", "NC_SN38","SN_DMSO","SN_SN38", "SN38_DMSO", "SN38_SN38")) %>%
+  mutate(Treatment_Combination= gsub("SN_SN38", "SN38_SN38", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("SN_DMSO", "SN38_DMSO", Treatment_Combination)) 
+
+plot <- ggplot(plot_df,
+       aes(x = Timepoint,y = expression, fill = Treatment_Combination)) +
+  geom_boxplot(outlier.shape = NA) +
+  #geom_jitter(aes(color = Treatment_Combination),width = 0.15,size = 2) +
+  facet_wrap(~gene) +
+  theme_classic() +
+  labs(
+    x = NULL,
+    y = "Voom-normalised expression",
+    title = "Fatty Acid metabolism genes"
+  )
+
+plot
+  
+```
+
+## Glutamine/Glutamate metabolism
+
+```{r, fig.width=18, fig.height=12}
+
+glutamine_metabolism_genes <- c("GLS", "GLUD1", "SLC1A5")
+
+#P1 
+genes_present <- glutamine_metabolism_genes[glutamine_metabolism_genes %in% rownames(org38_p1_v$E)]
+df_p1 <- org38_p1_v$E[genes_present, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata %>% dplyr::select(label, Treatment_1),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P1")
+df_p1 <- df_p1 %>%
+  mutate(Treatment_Combination = paste(Treatment_1)) %>%
+  mutate(Treatment_Combination= gsub("SN38_IC50", "NC_SN38", Treatment_Combination))  %>%
+  mutate(Treatment_Combination= gsub("DMSO", "NC_DMSO", Treatment_Combination)) 
+
+# P2
+genes_present <- glutamine_metabolism_genes[glutamine_metabolism_genes %in% rownames(org38_p2_v$E)]
+df_p2 <- org38_p2_v$E[genes_present, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata_2 %>% dplyr::select(label, Treatment_Combination),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P2")
+
+
+# P3
+genes_present <- glutamine_metabolism_genes[glutamine_metabolism_genes %in% rownames(org38_p3_v$E)]
+df_p3 <- org38_p3_v$E[genes_present, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata_3 %>% dplyr::select(label, Treatment_Combination),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P3")
+
+plot_df <- bind_rows(df_p1, df_p2, df_p3)
+plot_df <- plot_df %>%
+  filter(Treatment_Combination %in% c("DMSO","SN38_IC50","NC_DMSO", "NC_SN38","SN_DMSO","SN_SN38", "SN38_DMSO", "SN38_SN38")) %>%
+  mutate(Treatment_Combination= gsub("SN_SN38", "SN38_SN38", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("SN_DMSO", "SN38_DMSO", Treatment_Combination)) 
+
+plot <- ggplot(plot_df,
+       aes(x = Timepoint,y = expression, fill = Treatment_Combination)) +
+  geom_boxplot(outlier.shape = NA) +
+  #geom_jitter(aes(color = Treatment_Combination),width = 0.15,size = 2) +
+  facet_wrap(~gene) +
+  theme_classic() +
+  labs(
+    x = NULL,
+    y = "Voom-normalised expression",
+    title = "Glutamine/Glutamate metabolism genes"
+  )
+
+plot
+  
+```
+
+## Lipid/Cholesterol metabolism
+
+```{r, fig.width=18, fig.height=12}
+
+lipid_metabolism_genes <- c("SREBF1", "SREBF2", "FASN", "ACACA", "HMGCR")
+
+#P1 
+genes_present <- lipid_metabolism_genes[lipid_metabolism_genes %in% rownames(org38_p1_v$E)]
+df_p1 <- org38_p1_v$E[genes_present, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata %>% dplyr::select(label, Treatment_1),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P1")
+df_p1 <- df_p1 %>%
+  mutate(Treatment_Combination = paste(Treatment_1)) %>%
+  mutate(Treatment_Combination= gsub("SN38_IC50", "NC_SN38", Treatment_Combination))  %>%
+  mutate(Treatment_Combination= gsub("DMSO", "NC_DMSO", Treatment_Combination)) 
+
+# P2
+genes_present <- lipid_metabolism_genes[lipid_metabolism_genes %in% rownames(org38_p2_v$E)]
+df_p2 <- org38_p2_v$E[genes_present, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata_2 %>% dplyr::select(label, Treatment_Combination),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P2")
+
+
+# P3
+genes_present <- lipid_metabolism_genes[lipid_metabolism_genes %in% rownames(org38_p3_v$E)]
+df_p3 <- org38_p3_v$E[genes_present, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata_3 %>% dplyr::select(label, Treatment_Combination),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P3")
+
+plot_df <- bind_rows(df_p1, df_p2, df_p3)
+plot_df <- plot_df %>%
+  filter(Treatment_Combination %in% c("DMSO","SN38_IC50","NC_DMSO", "NC_SN38","SN_DMSO","SN_SN38", "SN38_DMSO", "SN38_SN38")) %>%
+  mutate(Treatment_Combination= gsub("SN_SN38", "SN38_SN38", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("SN_DMSO", "SN38_DMSO", Treatment_Combination)) 
+
+plot <- ggplot(plot_df,
+       aes(x = Timepoint,y = expression, fill = Treatment_Combination)) +
+  geom_boxplot(outlier.shape = NA) +
+  #geom_jitter(aes(color = Treatment_Combination),width = 0.15,size = 2) +
+  facet_wrap(~gene) +
+  theme_classic() +
+  labs(
+    x = NULL,
+    y = "Voom-normalised expression",
+    title = "Lipid/Cholesterol metabolism genes"
+  )
+
+plot
+  
+```
+
+## Metabolic Signalling
+
+```{r, fig.width=18, fig.height=12}
+
+metabolic_signalling <- c("MTORC1", "AMPK", "HIF1A", "MYC", "PPARGC1A", "PPARGC1B")
+
+#P1 
+genes_present <- metabolic_signalling[metabolic_signalling %in% rownames(org38_p1_v$E)]
+df_p1 <- org38_p1_v$E[genes_present, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata %>% dplyr::select(label, Treatment_1),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P1")
+df_p1 <- df_p1 %>%
+  mutate(Treatment_Combination = paste(Treatment_1)) %>%
+  mutate(Treatment_Combination= gsub("SN38_IC50", "NC_SN38", Treatment_Combination))  %>%
+  mutate(Treatment_Combination= gsub("DMSO", "NC_DMSO", Treatment_Combination)) 
+
+# P2
+genes_present <- metabolic_signalling[metabolic_signalling %in% rownames(org38_p2_v$E)]
+df_p2 <- org38_p2_v$E[genes_present, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata_2 %>% dplyr::select(label, Treatment_Combination),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P2")
+
+
+# P3
+genes_present <- metabolic_signalling[metabolic_signalling %in% rownames(org38_p3_v$E)]
+df_p3 <- org38_p3_v$E[genes_present, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata_3 %>% dplyr::select(label, Treatment_Combination),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P3")
+
+plot_df <- bind_rows(df_p1, df_p2, df_p3)
+plot_df <- plot_df %>%
+  filter(Treatment_Combination %in% c("DMSO","SN38_IC50","NC_DMSO", "NC_SN38","SN_DMSO","SN_SN38", "SN38_DMSO", "SN38_SN38")) %>%
+  mutate(Treatment_Combination= gsub("SN_SN38", "SN38_SN38", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("SN_DMSO", "SN38_DMSO", Treatment_Combination)) 
+
+plot <- ggplot(plot_df,
+       aes(x = Timepoint,y = expression, fill = Treatment_Combination)) +
+  geom_boxplot(outlier.shape = NA) +
+  #geom_jitter(aes(color = Treatment_Combination),width = 0.15,size = 2) +
+  facet_wrap(~gene) +
+  theme_classic() +
+  labs(
+    x = NULL,
+    y = "Voom-normalised expression",
+    title = "Metabolic signalling genes"
+  )
+
+plot
+  
+```
+
+# paclitaxel
+
+## Glycolysis 
+
+```{r, fig.width=18, fig.height=12}
+
+glycolysis_genes <- c("HK2", "PFKP", "ALDOA", "PKM", "LDHA","SLC2A1")
+
+#P1 
+df_p1 <- org38_p1_v$E[glycolysis_genes, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata %>% dplyr::select(label, Treatment_1),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P1")
+df_p1 <- df_p1 %>%
+  mutate(Treatment_Combination = paste(Treatment_1)) %>%
+  mutate(Treatment_Combination= gsub("PAC_IC50", "NC_PAC", Treatment_Combination))  %>%
+  mutate(Treatment_Combination= gsub("DMSO", "NC_DMSO", Treatment_Combination)) 
+
+# P2
+df_p2 <- org38_p2_v$E[glycolysis_genes, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata_2 %>% dplyr::select(label, Treatment_Combination),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P2")
+
+
+# P3
+df_p3 <- org38_p3_v$E[glycolysis_genes, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata_3 %>% dplyr::select(label, Treatment_Combination),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P3")
+
+plot_df <- bind_rows(df_p1, df_p2, df_p3)
+plot_df <- plot_df %>%
+  filter(Treatment_Combination %in% c("NC_DMSO","NC_PAC","NC_Pacl", "Pa_Pacl","Pa_DMSO","PAC_PACL", "PAC_DMSO", "NC_PACL")) %>%
+  mutate(Treatment_Combination= gsub("NC_Pacl", "NC_PAC", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("NC_PACL", "NC_PAC", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("Pa_Pacl", "PAC_PAC", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("Pa_DMSO", "PAC_DMSO", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("PAC_PACL", "PAC_PAC", Treatment_Combination)) 
+
+plot <- ggplot(plot_df,
+       aes(x = Timepoint,y = expression, fill = Treatment_Combination)) +
+  geom_boxplot(outlier.shape = NA) +
+  #geom_jitter(aes(color = Treatment_Combination),width = 0.15,size = 2) +
+  facet_wrap(~gene) +
+  theme_classic() +
+  labs(
+    x = NULL,
+    y = "Voom-normalised expression",
+    title = "Glycolysis genes"
+  )
+
+plot
+  
+```
+
+## OXPHOS 
+
+```{r, fig.width=18, fig.height=12}
+
+oxphos_genes <- c("NDUFS1", "NDUFB8", "SDHB", "UQCRC2", "UQCRFS1", "COX4I1", "ATP5F1A", "ATP5MC1")
+
+#P1 
+df_p1 <- org38_p1_v$E[oxphos_genes, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata %>% dplyr::select(label, Treatment_1),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P1")
+df_p1 <- df_p1 %>%
+  mutate(Treatment_Combination = paste(Treatment_1)) %>%
+  mutate(Treatment_Combination= gsub("PAC_IC50", "NC_PAC", Treatment_Combination))  %>%
+  mutate(Treatment_Combination= gsub("DMSO", "NC_DMSO", Treatment_Combination)) 
+
+# P2
+df_p2 <- org38_p2_v$E[oxphos_genes, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata_2 %>% dplyr::select(label, Treatment_Combination),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P2")
+
+
+# P3
+df_p3 <- org38_p3_v$E[oxphos_genes, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata_3 %>% dplyr::select(label, Treatment_Combination),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P3")
+
+plot_df <- bind_rows(df_p1, df_p2, df_p3)
+plot_df <- plot_df %>%
+  filter(Treatment_Combination %in% c("NC_DMSO","NC_PAC","NC_Pacl", "Pa_Pacl","Pa_DMSO","PAC_PACL", "PAC_DMSO", "NC_PACL")) %>%
+  mutate(Treatment_Combination= gsub("NC_Pacl", "NC_PAC", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("NC_PACL", "NC_PAC", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("Pa_Pacl", "PAC_PAC", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("Pa_DMSO", "PAC_DMSO", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("PAC_PACL", "PAC_PAC", Treatment_Combination)) 
+
+plot <- ggplot(plot_df,
+       aes(x = Timepoint,y = expression, fill = Treatment_Combination)) +
+  geom_boxplot(outlier.shape = NA) +
+  #geom_jitter(aes(color = Treatment_Combination),width = 0.15,size = 2) +
+  facet_wrap(~gene) +
+  theme_classic() +
+  labs(
+    x = NULL,
+    y = "Voom-normalised expression",
+    title = "OXPHOS genes"
+  )
+
+plot
+  
+```
+
+## Fatty Acid Metabolism
+
+```{r, fig.width=18, fig.height=12}
+
+fatty_acid_metabolism_genes <- c("CPT1A", "ACADM", "ACADVL", "HADHA", "HADHB", "COL11A1", "DDR2", "AMPK")
+
+#P1 
+genes_present <- fatty_acid_metabolism_genes[fatty_acid_metabolism_genes %in% rownames(org38_p1_v$E)]
+df_p1 <- org38_p1_v$E[genes_present, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata %>% dplyr::select(label, Treatment_1),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P1")
+df_p1 <- df_p1 %>%
+  mutate(Treatment_Combination = paste(Treatment_1)) %>%
+  mutate(Treatment_Combination= gsub("PAC_IC50", "NC_PAC", Treatment_Combination))  %>%
+  mutate(Treatment_Combination= gsub("DMSO", "NC_DMSO", Treatment_Combination)) 
+
+# P2
+genes_present <- fatty_acid_metabolism_genes[fatty_acid_metabolism_genes %in% rownames(org38_p2_v$E)]
+df_p2 <- org38_p2_v$E[genes_present, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata_2 %>% dplyr::select(label, Treatment_Combination),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P2")
+
+
+# P3
+genes_present <- fatty_acid_metabolism_genes[fatty_acid_metabolism_genes %in% rownames(org38_p3_v$E)]
+df_p3 <- org38_p3_v$E[genes_present, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata_3 %>% dplyr::select(label, Treatment_Combination),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P3")
+
+plot_df <- bind_rows(df_p1, df_p2, df_p3)
+plot_df <- plot_df %>%
+  filter(Treatment_Combination %in% c("NC_DMSO","NC_PAC","NC_Pacl", "Pa_Pacl","Pa_DMSO","PAC_PACL", "PAC_DMSO", "NC_PACL")) %>%
+  mutate(Treatment_Combination= gsub("NC_Pacl", "NC_PAC", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("NC_PACL", "NC_PAC", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("Pa_Pacl", "PAC_PAC", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("Pa_DMSO", "PAC_DMSO", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("PAC_PACL", "PAC_PAC", Treatment_Combination)) 
+
+plot <- ggplot(plot_df,
+       aes(x = Timepoint,y = expression, fill = Treatment_Combination)) +
+  geom_boxplot(outlier.shape = NA) +
+  #geom_jitter(aes(color = Treatment_Combination),width = 0.15,size = 2) +
+  facet_wrap(~gene) +
+  theme_classic() +
+  labs(
+    x = NULL,
+    y = "Voom-normalised expression",
+    title = "Fatty Acid metabolism genes"
+  )
+
+plot
+  
+```
+
+## Glutamine/Glutamate metabolism
+
+```{r, fig.width=18, fig.height=12}
+
+glutamine_metabolism_genes <- c("GLS", "GLUD1", "SLC1A5")
+
+#P1 
+genes_present <- glutamine_metabolism_genes[glutamine_metabolism_genes %in% rownames(org38_p1_v$E)]
+df_p1 <- org38_p1_v$E[genes_present, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata %>% dplyr::select(label, Treatment_1),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P1")
+df_p1 <- df_p1 %>%
+  mutate(Treatment_Combination = paste(Treatment_1)) %>%
+  mutate(Treatment_Combination= gsub("PAC_IC50", "NC_PAC", Treatment_Combination))  %>%
+  mutate(Treatment_Combination= gsub("DMSO", "NC_DMSO", Treatment_Combination)) 
+
+# P2
+genes_present <- glutamine_metabolism_genes[glutamine_metabolism_genes %in% rownames(org38_p2_v$E)]
+df_p2 <- org38_p2_v$E[genes_present, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata_2 %>% dplyr::select(label, Treatment_Combination),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P2")
+
+
+# P3
+genes_present <- glutamine_metabolism_genes[glutamine_metabolism_genes %in% rownames(org38_p3_v$E)]
+df_p3 <- org38_p3_v$E[genes_present, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata_3 %>% dplyr::select(label, Treatment_Combination),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P3")
+
+plot_df <- bind_rows(df_p1, df_p2, df_p3)
+plot_df <- plot_df %>%
+  filter(Treatment_Combination %in% c("NC_DMSO","NC_PAC","NC_Pacl", "Pa_Pacl","Pa_DMSO","PAC_PACL", "PAC_DMSO", "NC_PACL")) %>%
+  mutate(Treatment_Combination= gsub("NC_Pacl", "NC_PAC", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("NC_PACL", "NC_PAC", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("Pa_Pacl", "PAC_PAC", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("Pa_DMSO", "PAC_DMSO", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("PAC_PACL", "PAC_PAC", Treatment_Combination)) 
+
+plot <- ggplot(plot_df,
+       aes(x = Timepoint,y = expression, fill = Treatment_Combination)) +
+  geom_boxplot(outlier.shape = NA) +
+  #geom_jitter(aes(color = Treatment_Combination),width = 0.15,size = 2) +
+  facet_wrap(~gene) +
+  theme_classic() +
+  labs(
+    x = NULL,
+    y = "Voom-normalised expression",
+    title = "Glutamine/Glutamate metabolism genes"
+  )
+
+plot
+  
+```
+
+## Lipid/Cholesterol metabolism
+
+```{r, fig.width=18, fig.height=12}
+
+lipid_metabolism_genes <- c("SREBF1", "SREBF2", "FASN", "ACACA", "HMGCR")
+
+#P1 
+genes_present <- lipid_metabolism_genes[lipid_metabolism_genes %in% rownames(org38_p1_v$E)]
+df_p1 <- org38_p1_v$E[genes_present, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata %>% dplyr::select(label, Treatment_1),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P1")
+df_p1 <- df_p1 %>%
+  mutate(Treatment_Combination = paste(Treatment_1)) %>%
+  mutate(Treatment_Combination= gsub("PAC_IC50", "NC_PAC", Treatment_Combination))  %>%
+  mutate(Treatment_Combination= gsub("DMSO", "NC_DMSO", Treatment_Combination)) 
+
+# P2
+genes_present <- lipid_metabolism_genes[lipid_metabolism_genes %in% rownames(org38_p2_v$E)]
+df_p2 <- org38_p2_v$E[genes_present, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata_2 %>% dplyr::select(label, Treatment_Combination),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P2")
+
+
+# P3
+genes_present <- lipid_metabolism_genes[lipid_metabolism_genes %in% rownames(org38_p3_v$E)]
+df_p3 <- org38_p3_v$E[genes_present, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata_3 %>% dplyr::select(label, Treatment_Combination),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P3")
+
+plot_df <- bind_rows(df_p1, df_p2, df_p3)
+plot_df <- plot_df %>%
+  filter(Treatment_Combination %in% c("NC_DMSO","NC_PAC","NC_Pacl", "Pa_Pacl","Pa_DMSO","PAC_PACL", "PAC_DMSO", "NC_PACL")) %>%
+  mutate(Treatment_Combination= gsub("NC_Pacl", "NC_PAC", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("NC_PACL", "NC_PAC", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("Pa_Pacl", "PAC_PAC", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("Pa_DMSO", "PAC_DMSO", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("PAC_PACL", "PAC_PAC", Treatment_Combination))  
+
+plot <- ggplot(plot_df,
+       aes(x = Timepoint,y = expression, fill = Treatment_Combination)) +
+  geom_boxplot(outlier.shape = NA) +
+  #geom_jitter(aes(color = Treatment_Combination),width = 0.15,size = 2) +
+  facet_wrap(~gene) +
+  theme_classic() +
+  labs(
+    x = NULL,
+    y = "Voom-normalised expression",
+    title = "Lipid/Cholesterol metabolism genes"
+  )
+
+plot
+  
+```
+
+## Metabolic Signalling
+
+```{r, fig.width=18, fig.height=12}
+
+metabolic_signalling <- c("MTORC1", "AMPK", "HIF1A", "MYC", "PPARGC1A", "PPARGC1B")
+
+#P1 
+genes_present <- metabolic_signalling[metabolic_signalling %in% rownames(org38_p1_v$E)]
+df_p1 <- org38_p1_v$E[genes_present, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata %>% dplyr::select(label, Treatment_1),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P1")
+df_p1 <- df_p1 %>%
+  mutate(Treatment_Combination = paste(Treatment_1)) %>%
+  mutate(Treatment_Combination= gsub("pac_IC50", "NC_pac", Treatment_Combination))  %>%
+  mutate(Treatment_Combination= gsub("DMSO", "NC_DMSO", Treatment_Combination)) 
+
+# P2
+genes_present <- metabolic_signalling[metabolic_signalling %in% rownames(org38_p2_v$E)]
+df_p2 <- org38_p2_v$E[genes_present, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata_2 %>% dplyr::select(label, Treatment_Combination),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P2")
+
+
+# P3
+genes_present <- metabolic_signalling[metabolic_signalling %in% rownames(org38_p3_v$E)]
+df_p3 <- org38_p3_v$E[genes_present, , drop = FALSE] %>%
+  as.data.frame() %>%
+  rownames_to_column("gene") %>%
+  pivot_longer(
+    cols = -gene,
+    names_to = "label",
+    values_to = "expression"
+  ) %>%
+  left_join(
+    metadata_3 %>% dplyr::select(label, Treatment_Combination),
+    by = "label"
+  ) %>%
+  mutate(Timepoint = "P3")
+
+plot_df <- bind_rows(df_p1, df_p2, df_p3)
+plot_df <- plot_df %>%
+  filter(Treatment_Combination %in% c("NC_DMSO","NC_PAC","NC_Pacl", "Pa_Pacl","Pa_DMSO","PAC_PACL", "PAC_DMSO", "NC_PACL")) %>%
+  mutate(Treatment_Combination= gsub("NC_Pacl", "NC_PAC", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("NC_PACL", "NC_PAC", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("Pa_Pacl", "PAC_PAC", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("Pa_DMSO", "PAC_DMSO", Treatment_Combination)) %>%
+  mutate(Treatment_Combination= gsub("PAC_PACL", "PAC_PAC", Treatment_Combination))  
+
+plot <- ggplot(plot_df,
+       aes(x = Timepoint,y = expression, fill = Treatment_Combination)) +
+  geom_boxplot(outlier.shape = NA) +
+  #geom_jitter(aes(color = Treatment_Combination),width = 0.15,size = 2) +
+  facet_wrap(~gene) +
+  theme_classic() +
+  labs(
+    x = NULL,
+    y = "Voom-normalised expression",
+    title = "Metabolic signalling genes"
+  )
+
+plot
+  
+```

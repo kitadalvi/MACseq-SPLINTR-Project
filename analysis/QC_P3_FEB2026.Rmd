@@ -52,7 +52,7 @@ raw_counts <- Read10X(data.dir = '/Users/dalvinikita/Documents/13_MACseq_PMMSq05
 mac <- CreateSeuratObject(counts = raw_counts,
                           project = 'PMMSq057',
                           min.cells = 1,
-                          min.features = 0)
+                          min.features = 1)
 
 mac[["percent.mt"]] <- PercentageFeatureSet(mac, pattern = "^mt-|^MT-")
 mac[["percent.ribo"]] <- PercentageFeatureSet(mac, pattern = "^Rp[slp][[:digit:]]|^Rpsa|^RP[SLP][[:digit:]]|^RPSA")
@@ -164,7 +164,10 @@ pca_plots_plate_dims <- function(df, type){
   p9 <- DimPlot(seurat_object, group.by = 'Treatment_Combination',pt.size = 2, dims = c(5,6))
   ggarrange(p1,p2,p3,p4,p5,p6,p7,p8,p9, nrow=3, ncol=3)
 }
-pca_plots_plate(mac_filtered, 'all')
+
+p <- pca_plots_plate(mac_filtered, 'all')
+p
+ggsave(p, filename = '/Users/dalvinikita/Documents/7_GitHub/MACseq-SPLINTR-Project/output/P3/P3_QC.png', width = 12, height = 12)
 
 pca_plots_plate_dims(mac_filtered, 'all')
 ```

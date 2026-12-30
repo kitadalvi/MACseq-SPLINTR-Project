@@ -25,6 +25,10 @@ library(ggpubr)
 library(DT)
 ```
 
+```{r}
+source('/Users/dalvinikita/Desktop/macpie/R/filter_genes_by_expression.R')
+```
+
 ## Filtering data
 ```{r, echo=TRUE}
 ### Importing MACseq data
@@ -52,7 +56,7 @@ row.names(metadata)<-metadata$label
 mac <- CreateSeuratObject(counts = raw_counts,
                           project = 'PMMSq042',
                           min.cells = 1,
-                          min.features = 0)
+                          min.features = 1)
 
 mac[["percent.mt"]] <- PercentageFeatureSet(mac, pattern = "^mt-|^MT-")
 mac[["percent.ribo"]] <- PercentageFeatureSet(mac, pattern = "^Rp[slp][[:digit:]]|^Rpsa|^RP[SLP][[:digit:]]|^RPSA")
@@ -147,9 +151,9 @@ pca_plots <- function(df, type){
   ggarrange(p1,p2,p3,p4,p5,p6,p7,p8,p9, nrow=3, ncol=3)
 }
 
-pca_plots(mac, 'all')
-
-
+p <- pca_plots(mac, 'all')
+p
+ggsave(p, filename = '/Users/dalvinikita/Documents/7_GitHub/MACseq-SPLINTR-Project/output/P2/P2_QC.png', width = 12, height = 12)
 ```
 
 

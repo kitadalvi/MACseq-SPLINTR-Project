@@ -329,7 +329,7 @@ $(document).ready(function () {
 <p>
 <button type="button" class="btn btn-default btn-workflowr btn-workflowr-report" data-toggle="collapse" data-target="#workflowr-report">
 <span class="glyphicon glyphicon-list" aria-hidden="true"></span>
-workflowr <span class="glyphicon glyphicon-ok text-success"
+workflowr <span class="glyphicon glyphicon-exclamation-sign text-danger"
 aria-hidden="true"></span>
 </button>
 </p>
@@ -340,8 +340,8 @@ aria-hidden="true"></span>
 </li>
 <li>
 <a data-toggle="tab" href="#checks"> Checks <span
-class="glyphicon glyphicon-ok text-success" aria-hidden="true"></span>
-</a>
+class="glyphicon glyphicon-exclamation-sign text-danger"
+aria-hidden="true"></span> </a>
 </li>
 <li>
 <a data-toggle="tab" href="#versions">Past versions</a>
@@ -350,13 +350,13 @@ class="glyphicon glyphicon-ok text-success" aria-hidden="true"></span>
 <div class="tab-content">
 <div id="summary" class="tab-pane fade in active">
 <p>
-<strong>Last updated:</strong> 2026-06-25
+<strong>Last updated:</strong> 2026-12-30
 </p>
 <p>
 <strong>Checks:</strong> <span
-class="glyphicon glyphicon-ok text-success" aria-hidden="true"></span> 2
+class="glyphicon glyphicon-ok text-success" aria-hidden="true"></span> 1
 <span class="glyphicon glyphicon-exclamation-sign text-danger"
-aria-hidden="true"></span> 0
+aria-hidden="true"></span> 1
 </p>
 <p>
 <strong>Knit directory:</strong> <code>MACseq-SPLINTR-Project/</code>
@@ -379,33 +379,36 @@ versions</em> tab lists the development history.
 <div class="panel panel-default">
 <div class="panel-heading">
 <p class="panel-title">
-<a data-toggle="collapse" data-parent="#workflowr-checks" href="#strongRMarkdownfilestronguptodate">
-<span class="glyphicon glyphicon-ok text-success"
-aria-hidden="true"></span> <strong>R Markdown file:</strong> up-to-date
-</a>
+<a data-toggle="collapse" data-parent="#workflowr-checks" href="#strongRMarkdownfilestronguncommittedchanges">
+<span class="glyphicon glyphicon-exclamation-sign text-danger"
+aria-hidden="true"></span> <strong>R Markdown file:</strong> uncommitted
+changes </a>
 </p>
 </div>
-<div id="strongRMarkdownfilestronguptodate"
+<div id="strongRMarkdownfilestronguncommittedchanges"
 class="panel-collapse collapse">
 <div class="panel-body">
-<p>Great! Since the R Markdown file has been committed to the Git
-repository, you know the exact version of the code that produced these
-results.</p>
+<p>The R Markdown file has unstaged changes. To know which version of
+the R Markdown file created these results, you’ll want to first commit
+it to the Git repo. If you’re still working on the analysis, you can
+ignore this warning. When you’re finished, you can run
+<code>wflow_publish</code> to commit the R Markdown file and build the
+HTML.</p>
 </div>
 </div>
 </div>
 <div class="panel panel-default">
 <div class="panel-heading">
 <p class="panel-title">
-<a data-toggle="collapse" data-parent="#workflowr-checks" href="#strongRepositoryversionstrongahrefhttpsgithubcomkitadalviMACseqSPLINTRProjecttreedbdd094751d396088274f75edde26d98aaf09709targetblankdbdd094a">
+<a data-toggle="collapse" data-parent="#workflowr-checks" href="#strongRepositoryversionstrongahrefhttpsgithubcomkitadalviMACseqSPLINTRProjecttree080327e2134bbc57b6597c1252d21d7a910cb39atargetblank080327ea">
 <span class="glyphicon glyphicon-ok text-success"
 aria-hidden="true"></span> <strong>Repository version:</strong>
-<a href="https://github.com/kitadalvi/MACseq-SPLINTR-Project/tree/dbdd094751d396088274f75edde26d98aaf09709" target="_blank">dbdd094</a>
+<a href="https://github.com/kitadalvi/MACseq-SPLINTR-Project/tree/080327e2134bbc57b6597c1252d21d7a910cb39a" target="_blank">080327e</a>
 </a>
 </p>
 </div>
 <div
-id="strongRepositoryversionstrongahrefhttpsgithubcomkitadalviMACseqSPLINTRProjecttreedbdd094751d396088274f75edde26d98aaf09709targetblankdbdd094a"
+id="strongRepositoryversionstrongahrefhttpsgithubcomkitadalviMACseqSPLINTRProjecttree080327e2134bbc57b6597c1252d21d7a910cb39atargetblank080327ea"
 class="panel-collapse collapse">
 <div class="panel-body">
 <p>
@@ -415,7 +418,7 @@ reproducibility.
 </p>
 <p>
 The results in this page were generated with repository version
-<a href="https://github.com/kitadalvi/MACseq-SPLINTR-Project/tree/dbdd094751d396088274f75edde26d98aaf09709" target="_blank">dbdd094</a>.
+<a href="https://github.com/kitadalvi/MACseq-SPLINTR-Project/tree/080327e2134bbc57b6597c1252d21d7a910cb39a" target="_blank">080327e</a>.
 See the <em>Past versions</em> tab to see a history of the changes made
 to the R Markdown and HTML files.
 </p>
@@ -445,6 +448,7 @@ Ignored files:
     Ignored:    data/DSigDB_All.gmt
     Ignored:    data/Literature_genesets/
     Ignored:    data/MSigDB_Hallmark_Genesets/
+    Ignored:    data/P1_sobj_unfiltered.rds
     Ignored:    data/bc_data.tsv
     Ignored:    data/images/
     Ignored:    data/pathwayAnalysis/
@@ -454,13 +458,75 @@ Ignored files:
     Ignored:    output/P2/.DS_Store
     Ignored:    output/P3/.DS_Store
 
+Untracked files:
+    Untracked:  analysis/SN38_Pathways_all.Rmd
+    Untracked:  analysis/gene_explorer.Rmd
+    Untracked:  analysis/normalisation.Rmd
+    Untracked:  analysis/testTOM-block.1.RData
+    Untracked:  analysis/testTOM-block.2.RData
+    Untracked:  analysis/testTOM-block.3.RData
+    Untracked:  code/PathwayAnalysis_functions.R
+    Untracked:  output/P1/org38_voom_matrix.rds
+    Untracked:  output/P1/org49_voom_matrix.rds
+    Untracked:  output/P1/org66_voom_matrix.rds
+    Untracked:  output/P2/P2_QC.png
+    Untracked:  output/P2/VP_org38_paDMSOvsDMSO.png
+    Untracked:  output/P2/org38_voom_matrix_p2.rds
+    Untracked:  output/P2/org49_voom_matrix_p2.rds
+    Untracked:  output/P2/org66_voom_matrix_p2.rds
+    Untracked:  output/P3/P3_QC.png
+    Untracked:  output/P3/org38_voom_matrix_p3.rds
+    Untracked:  output/P3/org49_voom_matrix_p3.rds
+    Untracked:  output/P3/org66_voom_matrix_p3.rds
+    Untracked:  output/all_plates_pca.png
+
 Unstaged changes:
+    Modified:   analysis/DE_P1_AUG2025.Rmd
+    Modified:   analysis/DE_P2_APR2025.Rmd
+    Modified:   analysis/DE_P3_FEB2026.Rmd
     Modified:   analysis/ORG38_PAC_Pathway_Analysis_JUNE2026.Rmd
     Modified:   analysis/ORG38_SN38_Pathway_Analysis_JUNE2026.Rmd
     Modified:   analysis/ORG49_PAC_Pathway_Analysis_JUNE2026.Rmd
     Modified:   analysis/ORG49_SN38_Pathway_Analysis_JUNE2026.Rmd
     Modified:   analysis/ORG66_PAC_Pathway_Analysis_JUNE2026.Rmd
     Modified:   analysis/ORG66_SN38_Pathway_Analysis_JUNE2026.Rmd
+    Modified:   analysis/QC_Analysis.Rmd
+    Modified:   analysis/QC_P2_APR2025.Rmd
+    Modified:   analysis/QC_P3_FEB2026.Rmd
+    Modified:   analysis/WGCNA_analysis.Rmd
+    Modified:   analysis/index.Rmd
+    Modified:   analysis/org38_SPLINTR.Rmd
+    Modified:   output/P1/VD_all_SN38.png
+    Modified:   output/P1/VD_all_pac.png
+    Modified:   output/P1/VP_org38_SN38.png
+    Modified:   output/P1/VP_org66_SN38.png
+    Modified:   output/P1/VP_org66_pac.png
+    Modified:   output/P1/violin_plot.png
+    Modified:   output/P2/VP_org38_SNDMSOvsDMSO.png
+    Modified:   output/P2/VP_org38_ncsn38.png
+    Modified:   output/P2/VP_org38_paPAC.png
+    Modified:   output/P2/VP_org38_snSN38.png
+    Modified:   output/P2/VP_org49_PDMSOvsDMSO.png
+    Modified:   output/P2/VP_org49_SNDMSOvsDMSO.png
+    Modified:   output/P2/VP_org49_snSN38.png
+    Modified:   output/P2/VP_org66_PDMSOvsDMSO.png
+    Modified:   output/P2/VP_org66_SNDMSOvsDMSO.png
+    Modified:   output/P2/VP_org66_ncSN38.png
+    Modified:   output/P2/VP_org66_paPAC.png
+    Modified:   output/P2/VP_org66_snSN38.png
+    Modified:   output/P2/violin_plot.png
+    Modified:   output/P3/VP_org38_PDMSOvsDMSO.png
+    Modified:   output/P3/VP_org38_SNDMSOvsDMSO.png
+    Modified:   output/P3/VP_org38_ncSN38vsDMSO.png
+    Modified:   output/P3/VP_org38_pacPACvsDMSO.png
+    Modified:   output/P3/VP_org38_snSN38vsDMSO.png
+    Modified:   output/P3/VP_org49_PDMSOvsDMSO.png
+    Modified:   output/P3/VP_org49_SNDMSOvsDMSO.png
+    Modified:   output/P3/VP_org49_snSN38vsDMSO.png
+    Modified:   output/P3/VP_org66_SNDMSOvsDMSO.png
+    Modified:   output/P3/VP_org66_ncSN38vsDMSO.png
+    Modified:   output/P3/VP_org66_paDMSOvsDMSO.png
+    Modified:   output/P3/VP_org66_snSN38vsDMSO.png
 
 </code></pre>
 <p>
@@ -505,6 +571,23 @@ Message
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>
+html
+</td>
+<td>
+<a href="https://rawcdn.githack.com/kitadalvi/MACseq-SPLINTR-Project/080327e2134bbc57b6597c1252d21d7a910cb39a/docs/index.html" target="_blank">080327e</a>
+</td>
+<td>
+kitadalvi
+</td>
+<td>
+2026-06-25
+</td>
+<td>
+pathway analysis plots updated
+</td>
+</tr>
 <tr>
 <td>
 html
@@ -1043,16 +1126,8 @@ samples</a></td>
 <td align="left"></td>
 <td align="left"></td>
 </tr>
-<tr class="even">
-<td align="left">GSEA</td>
-<td align="left"></td>
-<td align="left"></td>
-<td align="left"><a href="GSEA_MAR2026.html">All plates here</a></td>
-</tr>
 </tbody>
 </table>
-<p><a href="P1_pathway_analysis.html">P1 pathway analysis - ORG
-paper</a></p>
 </div>
 <div id="pathway-analysis---june-2026" class="section level2">
 <h2>Pathway Analysis - June 2026</h2>

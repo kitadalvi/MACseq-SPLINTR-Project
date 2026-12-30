@@ -1,0 +1,293 @@
+---
+title: "Similarities in Response between ORG lines - SN38"
+output: html_document
+date: "2026-07-21"
+---
+```{r, setup}
+#knitr::opts_knit$set(root.dir = '/Users/dalvinikita/Documents/7_GitHub/MACseq-SPLINTR-Project/')
+library(ggvenn)
+library(stringr)
+library(ggplot2)
+library(ggvenn)
+library(venn)
+```
+
+```{r}
+source('code/PathwayAnalysis_functions.R')
+
+### load gse results 
+
+org66_gse <- readRDS('data/pathwayAnalysis/ORG66_gse_dataframes.rds')
+list2env(org66_gse, envir = .GlobalEnv)
+
+org49_gse <- readRDS('data/pathwayAnalysis/ORG49_gse_dataframes.rds')
+list2env(org49_gse, envir = .GlobalEnv)
+
+org38_gse <- readRDS('data/pathwayAnalysis/ORG38_gse_dataframes.rds')
+list2env(org38_gse, envir = .GlobalEnv)
+
+### combine data
+
+### Collate results
+org38_p1ncSN38_reactome_simplified$plate <- 'Plate 1'
+org38_p2_longSN38_reactome_simplified$plate <- 'Plate 2'
+org38_p3_longSN38_reactome_simplified$plate <- 'Plate 3'
+org38_df <- rbind(org38_p1ncSN38_reactome_simplified[1:10],org38_p2_longSN38_reactome_simplified,  org38_p3_longSN38_reactome_simplified[1:10])
+org38_df$Organoid <- 'ORG38'
+
+org49_p1ncSN38_reactome_simplified$plate <- 'Plate 1'
+org49_p2_longSN38_reactome_simplified$plate <- 'Plate 2'
+org49_p3_longSN38_reactome_simplified$plate <- 'Plate 3'
+org49_df <- rbind(org49_p1ncSN38_reactome_simplified[1:10],org49_p2_longSN38_reactome_simplified[1:10],  org49_p3_longSN38_reactome_simplified[1:10])
+org49_df$Organoid <- 'ORG49'
+
+org66_p1_ncSN38_reactome_simplified$plate <- 'Plate 1'
+org66_p2_longSN38_reactome_simplified$plate <- 'Plate 2'
+org66_p3_longSN38_reactome_simplified$plate <- 'Plate 3'
+org66_df <- rbind(org66_p1_ncSN38_reactome_simplified[1:10],org66_p2_longSN38_reactome_simplified[1:10],  org66_p3_longSN38_reactome_simplified[1:10])
+org66_df$Organoid <- 'ORG66'
+
+combined_df <- rbind(org38_df, org49_df, org66_df)
+combined_df <- combined_df %>%
+  drop_na() %>%
+  mutate(pathway = gsub("^REACTOME_", "", pathway))
+```
+
+## Short-Term response 
+
+Summary table of top 10 pathways from each short-term response condition, across organoid lines and plates: 
+
+```{r, fig.width=18, fig.height=11}
+ggplot(combined_df,
+       aes(x=pathway, y= NES, fill=theme)) +
+  geom_bar(stat='identity', width=0.5) +
+  coord_flip()+
+  theme_bw() +
+  facet_grid(scales = 'free_y', rows=vars(plate), cols=vars(Organoid))
+```
+Identifying most common themes differentially resulated after short-term response to SN38, between organoid lines across all plates"
+
+```{r}
+make_theme_table(org38_p1ncSN38_reactome_simplified, org49_p1ncSN38_reactome_simplified, org66_p1_ncSN38_reactome_simplified, org38_p2_longSN38_reactome_simplified, org49_p2_longSN38_reactome_simplified, org66_p2_longSN38_reactome_simplified, org38_p3_longSN38_reactome_simplified, org49_p3_longSN38_reactome_simplified, org66_p3_longSN38_reactome_simplified)
+
+```
+
+### Themes {.tabset}
+
+```{r}
+org38_df <- rbind(org38_p1ncSN38_reactome_simplified,org38_p2_longSN38_reactome_simplified,  org38_p3_longSN38_reactome_simplified)
+org38_df$Organoid <- 'ORG38'
+
+org49_df <- rbind(org49_p1ncSN38_reactome_simplified,org49_p2_longSN38_reactome_simplified,  org49_p3_longSN38_reactome_simplified)
+org49_df$Organoid <- 'ORG49'
+
+org66_df <- rbind(org66_p1_ncSN38_reactome_simplified,org66_p2_longSN38_reactome_simplified,  org66_p3_longSN38_reactome_simplified)
+org66_df$Organoid <- 'ORG66'
+
+all_pathway_res <- rbind(org38_df, org49_df, org66_df)
+all_pathway_res <- all_pathway_res %>%
+  drop_na() %>%
+  mutate(pathway = gsub("^REACTOME_", "", pathway))
+```
+
+#### Metabolism 
+
+```{r, fig.width=15, fig.height=8}
+ggplot(all_pathway_res[grepl("Metabolism", all_pathway_res$theme),],
+       aes(x=pathway, y= NES, fill=theme)) +
+  geom_bar(stat='identity', width=0.5) +
+  coord_flip()+
+  theme_bw() +
+  facet_grid(rows=vars(plate), cols=vars(Organoid), scales = "free_y")
+```
+
+#### Cell cycle / Division 
+
+```{r, fig.width=15, fig.height=8}
+ggplot(all_pathway_res[grepl("Division", all_pathway_res$theme),],
+       aes(x=pathway, y= NES, fill=theme)) +
+  geom_bar(stat='identity', width=0.5) +
+  coord_flip()+
+  theme_bw() +
+  facet_grid(rows=vars(plate), cols=vars(Organoid), scales = "free_y")
+```
+
+#### Intracellular signalling
+
+```{r, fig.width=15, fig.height=8}
+ggplot(all_pathway_res[grepl("Intracellular Signalling", all_pathway_res$theme),],
+       aes(x=pathway, y= NES, fill=theme)) +
+  geom_bar(stat='identity', width=0.5) +
+  coord_flip()+
+  theme_bw() +
+  facet_grid(rows=vars(plate), cols=vars(Organoid), scales = "free_y")
+```
+
+#### Gene Expression / RNA Processing
+
+```{r, fig.width=15, fig.height=8}
+ggplot(all_pathway_res[grepl("Processing", all_pathway_res$theme),],
+       aes(x=pathway, y= NES, fill=theme)) +
+  geom_bar(stat='identity', width=0.5) +
+  coord_flip()+
+  theme_bw() +
+  facet_grid(rows=vars(plate), cols=vars(Organoid), scales = "free_y")
+```
+
+#### Transport / Organelle Function
+
+```{r, fig.width=15, fig.height=7}
+ggplot(all_pathway_res[grepl("Transport", all_pathway_res$theme),],
+       aes(x=pathway, y= NES, fill=theme)) +
+  geom_bar(stat='identity', width=0.5) +
+  coord_flip()+
+  theme_bw() +
+  facet_grid(rows=vars(plate), cols=vars(Organoid), scales = "free_y")
+```
+
+#### Other
+
+```{r, fig.width=15, fig.height=10}
+ggplot(all_pathway_res[grepl("Other", all_pathway_res$theme),],
+       aes(x=pathway, y= NES, fill=theme)) +
+  geom_bar(stat='identity', width=0.5) +
+  coord_flip()+
+  theme_bw() +
+  facet_grid(rows=vars(plate), cols=vars(Organoid), scales = "free_y")
+```
+
+### Common Pathways 
+
+```{r}
+### Venn Diagram tests
+
+x <- list(ORG38=org38_df$pathway,
+          ORG49=org49_df$pathway,
+          ORG66=org66_df$pathway)
+
+pathway_venn <- ggvenn(x, columns = c("ORG38", "ORG49", "ORG66"), 
+       show_percentage = FALSE,
+       text_size = 8)
+pathway_venn
+
+pathway_venn.table <- get_venn_table(pathway_venn)
+
+common_pathways <- pathway_venn.table[pathway_venn.table$name=="ABC", "values"][[1]]
+
+```
+`r length(common_pathways)` overlapping pathways between all 3 organoid lines were found : 
+
+  • `r common_pathways`
+
+Expression of genes within pathways across organoid lines:
+
+```{r}
+common_pathways <- gsub("^REACTOME_", "", common_pathways)
+common_results <- all_pathway_res[all_pathway_res$pathway %in% common_pathways, ]
+
+```
+
+### Common genes
+
+#### Common genes between ORGs across plates
+
+```{r}
+### Venn Diagram tests
+
+x <- list(ORG38=unlist(org38_df$leadingEdge),
+          ORG49=unlist(org49_df$leadingEdge),
+          ORG66=unlist(org66_df$leadingEdge))
+
+gene_venn <-  ggvenn(x, columns = c("ORG38", "ORG49", "ORG66"), 
+       show_percentage = FALSE,
+       text_size = 8)
+gene_venn
+
+
+gene_venn.table <- get_venn_table(gene_venn)
+
+common_genes <- gene_venn.table[gene_venn.table$name=="ABC", "values"][[1]]
+```
+
+`r length(common_genes)` genes were found : 
+
+  • `r common_genes`
+  
+  
+  
+  
+  
+  
+  
+#### Pathway context of genes 
+
+```{r, fig.width=40}
+gene_pathway <- all_pathway_res %>%
+  separate_rows(leadingEdge, sep = "/") %>%
+  filter(leadingEdge %in% common_genes) %>%
+  dplyr::select(theme = theme,
+                pathway = pathway,
+                gene = leadingEdge,
+                NES,
+                padj,
+                Organoid) %>%
+  mutate(gene_pathway = paste0(gene,"_",pathway))
+
+### unique pathways
+unique_themes <- unique(gene_pathway$theme)
+
+for (theme in unique_themes){
+  df <- gene_pathway[gene_pathway$theme==theme,]
+  
+  if(length(levels(as.factor(df$Organoid))) == 3) {
+    ggplot(df,aes(gene, pathway, fill = NES)) +
+      geom_tile(color = "white") +
+      scale_fill_gradient2(low="blue",
+                         mid="white",
+                         high="red") +
+      theme_bw() +
+      theme(axis.text.x = element_text(angle=45,hjust=1)) +
+      facet_grid(~Organoid, scales="free_y") +
+      ggtitle("theme")
+    print(plot)
+  }
+
+}
+
+shared_gene_pathways <- unique(gene_pathway$gene_pathway)
+
+pathways <- list()
+  
+for (string in shared_gene_pathways){
+  df <- gene_pathway[gene_pathway$gene_pathway==string,]
+  
+  if(length(levels(as.factor(df$Organoid))) == 3) {
+    pathways[[length(pathways) + 1]] <- unique(df$pathway)
+  }
+}
+
+pathways <- unique(pathways)
+
+for (pathway in pathways){
+  df <- gene_pathway[gene_pathway$pathway==pathway,]
+  df <- df %>%
+    group_by(gene) %>%
+    filter(n_distinct(Organoid) == n_distinct(df$Organoid)) %>%
+    ungroup()
+  
+  ggplot(df, aes(gene, pathway, fill = NES)) +
+    geom_tile(color = "white") +
+    scale_fill_gradient2(low="blue",
+                         mid="white",
+                         high="red") +
+    theme_bw() +
+    theme(axis.text.x = element_text(angle=45,hjust=1)) +
+    facet_grid(~Organoid, scales="free_y") +
+    ggtitle("theme")
+    print(plot)
+  }
+
+}
+
+
+```

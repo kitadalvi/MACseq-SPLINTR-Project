@@ -6,6 +6,7 @@ date: "2026-02-04"
 
 ```{r setup}
 knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE, fig.height=8, fig.width = 10)
+knitr::opts_knit$set(root.dir = '/Users/dalvinikita/Documents/7_GitHub/MACseq-SPLINTR-Project/')
 ```
 
 ```{r}
@@ -25,6 +26,8 @@ library(ggvenn)
 library(gplots)
 library(clusterProfiler)
 library(enrichplot)
+library(readxl)
+library(kableExtra)
 ```
 
 ```{r}
@@ -142,20 +145,40 @@ samples <- colnames(mac_filtered)
 metadata_filtered <- metadata[samples,]
 ```
 
-A quick look at the metadata:
-
 ```{r}
-create_dt(metadata_filtered[,c("Well_ID","Barcode","Organoid", "Treatment_Combination", "SPLINTR","PreTreatment", "Treatment_1")])
+meta <- metadata_filtered[,c("Well_ID","Barcode","Organoid", "Treatment_Combination", "SPLINTR","PreTreatment", "Treatment_1")]
+
+meta %>% 
+  mutate(Organoid = cell_spec(Organoid,color = "black", background = case_when(
+        Organoid == "Org38" ~ "pink",
+        Organoid == "Org49" ~ "lavender",
+        Organoid == "Org66" ~ "lightblue",
+        TRUE ~ "#666666"
+      ),bold = TRUE)) %>%
+  kbl(caption = "MACseq P3 metadata: ORG38, ORG49, ORG66.", escape = FALSE) %>%
+  kable_classic_2(full_width = , html_font = "Cambria") %>%
+  kable_styling() %>%
+  scroll_box(width = "100%", height = "400px")
 ```
 
 A quick look at the treatment groups across the plate:
-```{r}
-table(mac_filtered$Treatment_Combination)
 
-table(mac_filtered$Organoid)
+```{r}
+treatment_groups <-table(mac_filtered$Treatment_Combination)
+
+treatment_groups %>%
+  kbl(col.names = c("Treatment group", "Frequency")) %>%
+  kable_styling()
+
+
+org_counts <- table(mac_filtered$Organoid)
+
+org_counts %>%
+  kbl(col.names = c("Organoid", "Frequency")) %>%
+  kable_styling()
 ```
 
-### Pre and post normalisation {.tabset}
+### Pre and post normalisation
 
 #### Entire Plate
 
@@ -175,8 +198,8 @@ rawdata <- rawdata %>%
 ### Ensure counts data and sampleinfo are in the same order
 order <- colnames(rawdata)
 sampleinfo <- sampleinfo[order,]
-order_check <- rownames(sampleinfo)==colnames(rawdata)
-cat('Instances where metadata sample matches counts matric sample (checking correct order):',"\n", order_check)
+#order_check <- rownames(sampleinfo)==colnames(rawdata)
+#cat('Instances where metadata sample matches counts matric sample (checking correct order):',"\n", order_check)
 
 dge <- DGEList(counts = rawdata@assays$RNA$counts)
 dge <- calcNormFactors(dge, methods = "TMMwsp")
@@ -186,57 +209,6 @@ concentration <- as.factor(sampleinfo$Concentration_1)
 organoid <- as.factor(sampleinfo$Organoid)
 design <- model.matrix(~0+organoid+treatment_combination+splintr+concentration)
 v <- voom(dge, design, plot = T)
-```
-```{r}
-create_dt(v$E[,1:5])
-```
-
-```{r}
-genes <- c('EPCAM', 'CDH1', 'KRT8', 'KRT18',  'KRT19', 'AOC1', 'GPX3', 'CD44', 'PROM1', 'RGCC', 'MKI67','PCNA','CDKN1A','CDKN1B', 'HK2','LDHA','ATP5F1A','ATP5F1B','ATP5F1C','ATP5F1D','ATP5F1E', 'BRCA1', 'RAD51', 'ATM', 'ATRX', 'BCL2L1','BCL2L12','BCL2L13','BCL2L15', 'BAK1', 'BAX')
-
-marker_type <- data.frame(marker = c(rep('Epithelial',7), rep('Mesenchymal',3), rep('Proliferative',2), rep('Quiescence', 2), rep('Glycolysis', 2), rep('OxPhos', 5), rep('DNA Damage', 4), rep('Anti-apoptotic', 3), rep('Pro-apoptotic', 3)))
-rownames(marker_type) <- genes
-
-### PAC_DMSO vs NC_DMSO
-samples_of_interest <- sampleinfo[sampleinfo$Treatment_Combination=='NC_DMSO'|
-                                    sampleinfo$Treatment_Combination=='PAC_DMSO',c('label')]
-heatmap_counts <- as.data.frame(org38_voom_mat$E[genes,samples_of_interest])
-
-### Setting up annotation data frame
-type_annotation <- data.frame(Treatment = as.factor(sampleinfo[,c('Treatment_Combination')]),
-                              Concentration = as.factor(sampleinfo[,c('Concentration_1')]))
-rownames(type_annotation) <- rownames(sampleinfo)
-
-pheatmap(heatmap_counts,
-         border_color = 'NA',
-         annotation_col = type_annotation,
-         annotation_row = marker_type,
-         treeheight_row = 0,
-         cellheight = 8,
-         color=rev(red_blue_palette), 
-         cluster_rows = FALSE,
-         cluster_cols = TRUE)
-
-
-### SN38_DMSO vs NC_DMSO
-samples_of_interest <- sampleinfo[sampleinfo$Treatment_Combination=='NC_DMSO'|
-                                    sampleinfo$Treatment_Combination=='SN38_DMSO',c('label')]
-heatmap_counts <- as.data.frame(org38_voom_mat$E[genes,samples_of_interest])
-
-### Setting up annotation data frame
-type_annotation <- data.frame(Treatment = as.factor(sampleinfo[,c('Treatment_Combination')]),
-                              Concentration = as.factor(sampleinfo[,c('Concentration_1')]))
-rownames(type_annotation) <- rownames(sampleinfo)
-
-pheatmap(heatmap_counts,
-         border_color = 'NA',
-         annotation_col = type_annotation,
-         annotation_row = marker_type,
-         treeheight_row = 0,
-         cellheight = 8,
-         color=rev(red_blue_palette), 
-         cluster_rows = TRUE,
-         cluster_cols = TRUE)
 ```
 
 ```{r, fig.width=10, fig.height=5}
@@ -283,7 +255,12 @@ splintr <- as.factor(sampleinfo$SPLINTR)
 ### without intercept (means model)
 design <- model.matrix(~0+treatment+splintr+concentration)
 rownames(design) <- rownames(sampleinfo)
-create_dt(design)
+
+design %>%
+  kbl(caption = "<span style='color: black; font-family: Cambria, serif;'>ORG38 Design matrix</span>", escape = FALSE) %>%
+  kable_styling(html_font = "Cambria") %>%
+  scroll_box(width = "100%", height = "400px")
+
 org38_design <- design
 
 NC_pacvsdmso <- makeContrasts(treatmentNC_PACL-treatmentNC_DMSO,levels=colnames(design))
@@ -308,6 +285,7 @@ counts <- DGEList(counts = counts) %>%
   calcNormFactors(method = 'TMMwsp')
 v <- voom(counts, design, plot = T)
 org38_voom_mat <- v
+saveRDS(org38_voom_mat, file='output/P3/org38_voom_matrix_p3.rds')
 ```
 
 RLE of all ORG38 wells before and after normalisation:
@@ -325,13 +303,13 @@ Differentially expressed genes between NC Pac and NC DMSO in ORG38:
 ```{r}
 ### following limma workflow
 ### difference between PAC and DMSO across concentrations
-fit <- lmFit(v, design)
+invisible(capture.output(fit <- lmFit(v, design)))
 fit <- contrasts.fit(fit, NC_pacvsdmso)
 fit <- treat(fit, lfc=log(1.2))
 org38_ncPAC_fit <- fit
 all_genes <- topTreat(fit, number=Inf)
 org38_ncPAC_DEgenes <- topTreat(fit, p.value = p_value_threshold, number=Inf, sort.by='p')
-write.csv(all_genes, file = '../data/DEgenes/P3/ORG38_ncPACvsDMSO.csv')
+write.csv(all_genes, file = 'data/DEgenes/P3/ORG38_ncPACvsDMSO.csv')
 
 create_dt_genes(org38_ncPAC_DEgenes)
 
@@ -375,7 +353,7 @@ volcano_plot <- EnhancedVolcano(all_genes,
                                 colCustom = keyvals)
 volcano_plot
 
-ggsave(plot= volcano_plot, filename = '../output/P3/VP_org38_ncPACvsDMSO.png', height=8, width=6)
+ggsave(plot= volcano_plot, filename = 'output/P3/VP_org38_ncPACvsDMSO.png', height=8, width=6)
 ```
 
 ##### NC_SN38-NC_DMSO
@@ -385,13 +363,13 @@ Differentially expressed genes between NC SN38 and NC DMSO in ORG38:
 ```{r}
 ### following limma workflow
 ### difference between SN38 and DMSO across concentrations
-fit <- lmFit(v, design)
+invisible(capture.output(fit <- lmFit(v, design)))
 fit <- contrasts.fit(fit, NC_sn38vsdmso)
 fit <- treat(fit, lfc=log(1.2))
 org38_ncSN38_fit <- fit
 all_genes <- topTreat(fit, number=Inf)
 org38_ncSN38_DEgenes <- topTreat(fit, p.value = p_value_threshold, number=Inf, sort.by='p')
-write.csv(all_genes, file = '../data/DEgenes/P3/ORG38_ncSN38vsDMSO.csv')
+write.csv(all_genes, file = 'data/DEgenes/P3/ORG38_ncSN38vsDMSO.csv')
 
 create_dt_genes(org38_ncSN38_DEgenes)
 
@@ -436,7 +414,7 @@ volcano_plot <- EnhancedVolcano(all_genes,
                                 colCustom = keyvals)
 volcano_plot
 
-ggsave(plot= volcano_plot, filename = '../output/P3/VP_org38_ncSN38vsDMSO.png', height=8, width=6)
+ggsave(plot= volcano_plot, filename = 'output/P3/VP_org38_ncSN38vsDMSO.png', height=8, width=6)
 ```
 
 ##### PAC_PAC - PAC_DMSO
@@ -446,13 +424,13 @@ Differentially expressed genes between PAC_PAC and PAC_DMSO in ORG38:
 ```{r}
 ### following limma workflow
 ### difference between PAC and DMSO across concentrations
-fit <- lmFit(v, design)
+invisible(capture.output(fit <- lmFit(v, design)))
 fit <- contrasts.fit(fit, PAC_pacvsdmso)
 fit <- treat(fit, lfc=log(1.2))
 org38_paPAC_fit <- fit
 all_genes <- topTreat(fit, number=Inf)
 org38_paPAC_DEgenes <- topTreat(fit, p.value = p_value_threshold, number=Inf, sort.by='p')
-write.csv(all_genes, file = '../data/DEgenes/P3/ORG38_paPACvsDMSO.csv')
+write.csv(all_genes, file = 'data/DEgenes/P3/ORG38_paPACvsDMSO.csv')
 
 create_dt_genes(org38_paPAC_DEgenes)
 
@@ -497,7 +475,7 @@ volcano_plot <- EnhancedVolcano(all_genes,
                                 colCustom = keyvals)
 volcano_plot
 
-ggsave(plot= volcano_plot, filename = '../output/P3/VP_org38_pacPACvsDMSO.png', height=8, width=6)
+ggsave(plot= volcano_plot, filename = 'output/P3/VP_org38_pacPACvsDMSO.png', height=8, width=6)
 ```
 
 ##### SN38_SN38 - SN38_DMSO
@@ -507,13 +485,13 @@ Differentially expressed genes between SN38_SN38 and SN38_DMSO in ORG38:
 ```{r}
 ### following limma workflow
 ### difference between SN38 and DMSO across concentrations
-fit <- lmFit(v, design)
+invisible(capture.output(fit <- lmFit(v, design)))
 fit <- contrasts.fit(fit, SN38_sn38vsdmso)
 fit <- treat(fit, lfc=log(1.2))
 org38_snSN38_fit <- fit
 all_genes <- topTreat(fit, number=Inf)
 org38_snSN38_DEgenes <- topTreat(fit, p.value = p_value_threshold, number=Inf, sort.by='p')
-write.csv(all_genes, file = '../data/DEgenes/P3/ORG38_snSN38vsDMSO.csv')
+write.csv(all_genes, file = 'data/DEgenes/P3/ORG38_snSN38vsDMSO.csv')
 
 create_dt_genes(org38_snSN38_DEgenes)
 
@@ -558,7 +536,7 @@ volcano_plot <- EnhancedVolcano(all_genes,
                                 colCustom = keyvals)
 volcano_plot
 
-ggsave(plot= volcano_plot, filename = '../output/P3/VP_org38_snSN38vsDMSO.png', height=8, width=6)
+ggsave(plot= volcano_plot, filename = 'output/P3/VP_org38_snSN38vsDMSO.png', height=8, width=6)
 ```
 
 ##### PAC_DMSO - NC_DMSO
@@ -567,14 +545,14 @@ Differentially expressed genes between PAC_DMSO and NC_DMSO in ORG38:
 
 ```{r}
 ### following limma workflow
-fit <- lmFit(v, design)
+invisible(capture.output(fit <- lmFit(v, design)))
 fit <- contrasts.fit(fit, PDMSOvsDMSO)
 fit <- treat(fit, lfc=log2(1.2))
 org38_PDMSOvsDMSO_fit <- fit
-saveRDS(org38_PDMSOvsDMSO_fit, file = '../output/P3/org38_paDMSOvsDMSO_fit.rds')
+saveRDS(org38_PDMSOvsDMSO_fit, file = 'output/P3/org38_paDMSOvsDMSO_fit.rds')
 all_genes <- topTreat(fit, number=Inf)
 org38_PDMSOvsDMSO_DEgenes <- topTreat(fit, p.value = p_value_threshold, number=Inf, sort.by='p')
-write.csv(all_genes, file = '../data/DEgenes/P3/ORG38_paDMSOvsDMSO.csv')
+write.csv(all_genes, file = 'data/DEgenes/P3/ORG38_paDMSOvsDMSO.csv')
 
 create_dt_genes(org38_PDMSOvsDMSO_DEgenes)
 
@@ -619,7 +597,7 @@ volcano_plot <- EnhancedVolcano(all_genes,
                                 colCustom = keyvals)
 volcano_plot
 
-ggsave(plot= volcano_plot, filename = '../output/P3/VP_org38_PDMSOvsDMSO.png', height=8, width=6)
+ggsave(plot= volcano_plot, filename = 'output/P3/VP_org38_PDMSOvsDMSO.png', height=8, width=6)
 
 ```
 
@@ -631,14 +609,14 @@ Differentially expressed genes between SN38_DMSO and NC_DMSO in ORG38:
 ```{r}
 ### following limma workflow
 
-fit <- lmFit(v, design)
+invisible(capture.output(fit <- lmFit(v, design)))
 fit <- contrasts.fit(fit, SNDMSOvsDMSO)
 fit <- treat(fit, lfc=log2(1.2))
 org38_SNDMSOvsDMSO_fit <- fit
-saveRDS(org38_SNDMSOvsDMSO_fit, file = '../output/P3/org38_snDMSOvsDMSO_fit.rds')
+saveRDS(org38_SNDMSOvsDMSO_fit, file = 'output/P3/org38_snDMSOvsDMSO_fit.rds')
 all_genes <- topTreat(fit, number=Inf)
 org38_SNDMSOvsDMSO_DEgenes <- topTreat(fit, p.value = p_value_threshold, number=Inf, sort.by='p')
-write.csv(all_genes, file = '../data/DEgenes/P3/ORG38_snDMSOvsDMSO.csv')
+write.csv(all_genes, file = 'data/DEgenes/P3/ORG38_snDMSOvsDMSO.csv')
 
 create_dt_genes(org38_SNDMSOvsDMSO_DEgenes)
 
@@ -683,7 +661,7 @@ volcano_plot <- EnhancedVolcano(all_genes,
                                 colCustom = keyvals)
 volcano_plot
 
-ggsave(plot= volcano_plot, filename = '../output/P3/VP_org38_SNDMSOvsDMSO.png', height=8, width=6)
+ggsave(plot= volcano_plot, filename = 'output/P3/VP_org38_SNDMSOvsDMSO.png', height=8, width=6)
 
 ```
 
@@ -694,14 +672,14 @@ Differentially expressed genes between (PAC_PAC - PAC_DMSO) and (NC_PAC-NC_DMSO)
 ```{r}
 ### following limma workflow
 ### difference between PAC and DMSO across concentrations
-fit <- lmFit(v, design)
+invisible(capture.output(fit <- lmFit(v, design)))
 fit <- contrasts.fit(fit, long_PAC)
 fit <- treat(fit, lfc=log(1.2))
 all_genes <- topTreat(fit, number=Inf)
 org38_longPAC_DEgenes <- topTreat(fit, p.value = p_value_threshold, number=Inf, sort.by='p')
 
 create_dt_genes(org38_longPAC_DEgenes)
-write.csv(all_genes, file = '../data/DEgenes/P3/ORG38_longPAC.csv')
+write.csv(all_genes, file = 'data/DEgenes/P3/ORG38_longPAC.csv')
 ### Print summary of DE genes table
 total <- paste('• TOTAL DE genes:',length(rownames(org38_longPAC_DEgenes)))
 up <- paste('• UPREGULATED:',sum(org38_longPAC_DEgenes$logFC>0))
@@ -717,14 +695,14 @@ Differentially expressed genes between (SN38_SN38 - SN38_DMSO) and (NC_SN38-NC_D
 ```{r}
 ### following limma workflow
 ### difference between SN38 and DMSO across concentrations
-fit <- lmFit(v, design)
+invisible(capture.output(fit <- lmFit(v, design)))
 fit <- contrasts.fit(fit, long_SN38)
 fit <- treat(fit, lfc=log(1.2))
 all_genes <- topTreat(fit, number=Inf)
 org38_longSN38_DEgenes <- topTreat(fit, p.value = p_value_threshold, number=Inf, sort.by='p')
 
 create_dt_genes(org38_longSN38_DEgenes)
-write.csv(all_genes, file = '../data/DEgenes/P3/ORG38_longSN38.csv')
+write.csv(all_genes, file = 'data/DEgenes/P3/ORG38_longSN38.csv')
 
 ### Print summary of DE genes table
 total <- paste('• TOTAL DE genes:',length(rownames(org38_longSN38_DEgenes)))
@@ -764,6 +742,7 @@ common_genes <- x_attributes$intersections$`nc(PAC-DMSO):nc(SN38-DMSO)`
   • `r common_genes`
 
 ##### ncPAC VS paPAC
+
 ```{r, fig.height=6, fig.width=6}
 x.table <- venn(x[c("nc(PAC-DMSO)","PDMSOvsDMSO")], show.plot = FALSE)
 x_attributes <- attributes(x.table)
@@ -780,6 +759,7 @@ common_genes <- x_attributes$intersections$`nc(PAC-DMSO):PDMSOvsDMSO`
   • `r common_genes`
 
 ##### ncSN38 VS snSN38
+
 ```{r, fig.height=6, fig.width=6}
 x.table <- venn(x[c("nc(SN38-DMSO)","SNDMSOvsDMSO")], show.plot = FALSE)
 x_attributes <- attributes(x.table)
@@ -796,6 +776,7 @@ common_genes <- x_attributes$intersections$`nc(SN38-DMSO):SNDMSOvsDMSO`
   • `r common_genes`
 
 ##### paPAC VS snSN38
+
 ```{r, fig.height=6, fig.width=6}
 x.table <- venn(x[c("PDMSOvsDMSO","SNDMSOvsDMSO")], show.plot = FALSE)
 x_attributes <- attributes(x.table)
@@ -812,6 +793,7 @@ common_genes <- x_attributes$intersections$`PDMSOvsDMSO:SNDMSOvsDMSO`
   • `r common_genes`
 
 ##### all comparisons
+
 ```{r}
 x.table <- venn(x, show.plot = FALSE)
 x_attributes <- attributes(x.table)
@@ -932,7 +914,12 @@ splintr <- as.factor(sampleinfo$SPLINTR)
 ### without intercept (means model)
 design <- model.matrix(~0+treatment+splintr+concentration)
 rownames(design) <- rownames(sampleinfo)
-create_dt(design)
+
+design %>%
+  kbl(caption = "<span style='color: black; font-family: Cambria, serif;'>ORG49 Design matrix</span>", escape = FALSE) %>%
+  kable_styling(html_font = "Cambria") %>%
+  scroll_box(width = "100%", height = "400px")
+
 org49_design <- design
 
 NC_pacvsdmso <- makeContrasts(treatmentNC_PACL- treatmentNC_DMSO,levels=colnames(design))
@@ -957,6 +944,7 @@ counts <- DGEList(counts = counts) %>%
   calcNormFactors(method = 'TMMwsp')
 v <- voom(counts, design, plot = T)
 org49_voom_mat <- v
+saveRDS(org49_voom_mat, file='output/P3/org49_voom_matrix_p3.rds')
 ```
 
 RLE of all ORG49 wells before and after normalisation:
@@ -974,13 +962,13 @@ Differentially expressed genes between NC Pac and NC DMSO in ORG49:
 ```{r}
 ### following limma workflow
 ### difference between PAC and DMSO across concentrations
-fit <- lmFit(v, design)
+invisible(capture.output(fit <- lmFit(v, design)))
 fit <- contrasts.fit(fit, NC_pacvsdmso)
 fit <- treat(fit, lfc=log(1.2))
 org49_ncPAC_fit <- fit
 all_genes <- topTreat(fit, number=Inf)
 org49_ncPAC_DEgenes <- topTreat(fit, p.value = p_value_threshold, number=Inf, sort.by='p')
-write.csv(all_genes, file = '../data/DEgenes/P3/ORG49_ncPACvsDMSO.csv')
+write.csv(all_genes, file = 'data/DEgenes/P3/ORG49_ncPACvsDMSO.csv')
 
 create_dt(all_genes)
 
@@ -1023,7 +1011,7 @@ volcano_plot <- EnhancedVolcano(all_genes,
                                 colCustom = keyvals)
 volcano_plot
 
-ggsave(plot= volcano_plot, filename = '../output/P3/VP_org49_ncPACvsDMSO.png', height=8, width=6)
+ggsave(plot= volcano_plot, filename = 'output/P3/VP_org49_ncPACvsDMSO.png', height=8, width=6)
 
 ```
 
@@ -1034,13 +1022,13 @@ Differentially expressed genes between NC SN38 and NC DMSO in ORG49:
 ```{r}
 ### following limma workflow
 ### difference between SN38 and DMSO across concentrations
-fit <- lmFit(v, design)
+invisible(capture.output(fit <- lmFit(v, design)))
 fit <- contrasts.fit(fit, NC_sn38vsdmso)
 fit <- treat(fit, lfc=log(1.2))
 org49_ncSN38_fit <- fit
 all_genes <- topTreat(fit, number=Inf)
 org49_ncSN38_DEgenes <- topTreat(fit, p.value = p_value_threshold, number=Inf, sort.by='p')
-write.csv(all_genes, file = '../data/DEgenes/P3/ORG49_ncSN38.csv')
+write.csv(all_genes, file = 'data/DEgenes/P3/ORG49_ncSN38.csv')
 
 create_dt_genes(org49_ncSN38_DEgenes)
 
@@ -1084,7 +1072,7 @@ volcano_plot <- EnhancedVolcano(all_genes,
                                 colCustom = keyvals)
 volcano_plot
 
-ggsave(plot= volcano_plot, filename = '../output/P3/VP_org49_ncSN38vsDMSO.png', height=8, width=6)
+ggsave(plot= volcano_plot, filename = 'output/P3/VP_org49_ncSN38vsDMSO.png', height=8, width=6)
 
 ```
 
@@ -1095,13 +1083,13 @@ Differentially expressed genes between PAC_PAC and PAC_DMSO in ORG49:
 ```{r}
 ### following limma workflow
 ### difference between PAC and DMSO across concentrations
-fit <- lmFit(v, design)
+invisible(capture.output(fit <- lmFit(v, design)))
 fit <- contrasts.fit(fit, PAC_pacvsdmso)
 fit <- treat(fit, lfc=log(1.2))
 org49_paPAC_fit <- fit
 all_genes <- topTreat(fit, number=Inf)
 org49_paPAC_DEgenes <- topTreat(fit, p.value = p_value_threshold, number=Inf, sort.by='p')
-write.csv(all_genes, file = '../data/DEgenes/P3/ORG49_paPACvsDMSO.csv')
+write.csv(all_genes, file = 'data/DEgenes/P3/ORG49_paPACvsDMSO.csv')
 
 create_dt(all_genes)
 
@@ -1144,7 +1132,7 @@ volcano_plot <- EnhancedVolcano(all_genes,
                                 colCustom = keyvals)
 volcano_plot
 
-ggsave(plot= volcano_plot, filename = '../output/P3/VP_org49_paPACvsDMSO.png', height=8, width=6)
+ggsave(plot= volcano_plot, filename = 'output/P3/VP_org49_paPACvsDMSO.png', height=8, width=6)
 
 ```
 
@@ -1155,7 +1143,7 @@ Differentially expressed genes between SN38_SN38 and SN38_DMSO in ORG49:
 ```{r}
 ### following limma workflow
 ### difference between SN38 and DMSO across concentrations
-fit <- lmFit(v, design)
+invisible(capture.output(fit <- lmFit(v, design)))
 fit <- contrasts.fit(fit, SN38_sn38vsdmso)
 fit <- treat(fit, lfc=log(1.2))
 
@@ -1163,7 +1151,7 @@ org49_snSN38_fit <- fit
 all_genes <- topTreat(fit, number=Inf)
 
 org49_snSN38_DEgenes <- topTreat(fit, p.value = p_value_threshold, number=Inf, sort.by='p')
-write.csv(all_genes, file = '../data/DEgenes/P3/ORG49_snSN38vsDMSO.csv')
+write.csv(all_genes, file = 'data/DEgenes/P3/ORG49_snSN38vsDMSO.csv')
 
 create_dt_genes(org49_snSN38_DEgenes)
 
@@ -1174,6 +1162,7 @@ down <- paste('• DOWNREGULATED:',sum(org49_snSN38_DEgenes$logFC<0))
 summary=paste (total, up, down, sep="\n")
 cat(summary[1])
 ```
+
 Volcano plot: 
 
 ```{r, fig.height=8, fig.width=6}
@@ -1207,7 +1196,7 @@ volcano_plot <- EnhancedVolcano(all_genes,
                                 colCustom = keyvals)
 volcano_plot
 
-ggsave(plot= volcano_plot, filename = '../output/P3/VP_org49_snSN38vsDMSO.png', height=8, width=6)
+ggsave(plot= volcano_plot, filename = 'output/P3/VP_org49_snSN38vsDMSO.png', height=8, width=6)
 
 ```
 
@@ -1218,14 +1207,14 @@ Differentially expressed genes between PAC_DMSO and NC_DMSO in ORG49:
 ```{r}
 ### following limma workflow
 
-fit <- lmFit(v, design)
+invisible(capture.output(fit <- lmFit(v, design)))
 fit <- contrasts.fit(fit, PDMSOvsDMSO)
 fit <- treat(fit, lfc=log2(1.2))
 org49_PDMSOvsDMSO_fit <- fit
-saveRDS(org49_PDMSOvsDMSO_fit, file = '../output/P3/org49_paDMSOvsDMSO_fit.rds')
+saveRDS(org49_PDMSOvsDMSO_fit, file = 'output/P3/org49_paDMSOvsDMSO_fit.rds')
 all_genes <- topTreat(fit, number=Inf)
 org49_PDMSOvsDMSO_DEgenes <- topTreat(fit, p.value = p_value_threshold, number=Inf, sort.by='p')
-write.csv(all_genes, file = '../data/DEgenes/P3/ORG49_paDMSOvsDMSO.csv')
+write.csv(all_genes, file = 'data/DEgenes/P3/ORG49_paDMSOvsDMSO.csv')
 
 create_dt_genes(org49_PDMSOvsDMSO_DEgenes)
 
@@ -1270,7 +1259,7 @@ volcano_plot <- EnhancedVolcano(all_genes,
                                 colCustom = keyvals)
 volcano_plot
 
-ggsave(plot= volcano_plot, filename = '../output/P3/VP_org49_PDMSOvsDMSO.png', height=8, width=6)
+ggsave(plot= volcano_plot, filename = 'output/P3/VP_org49_PDMSOvsDMSO.png', height=8, width=6)
 
 ```
 
@@ -1281,14 +1270,14 @@ Differentially expressed genes between SN38_DMSO and NC_DMSO in ORG49:
 ```{r}
 ### following limma workflow
 
-fit <- lmFit(v, design)
+invisible(capture.output(fit <- lmFit(v, design)))
 fit <- contrasts.fit(fit, SNDMSOvsDMSO)
 fit <- treat(fit, lfc=log2(1.2))
 org49_SNDMSOvsDMSO_fit <- fit
-saveRDS(org49_SNDMSOvsDMSO_fit, file = '../output/P3/org49_snDMSOvsDMSO_fit.rds')
+saveRDS(org49_SNDMSOvsDMSO_fit, file = 'output/P3/org49_snDMSOvsDMSO_fit.rds')
 all_genes <- topTreat(fit, number=Inf)
 org49_SNDMSOvsDMSO_DEgenes <- topTreat(fit, p.value = p_value_threshold, number=Inf, sort.by='p')
-write.csv(all_genes, file = '../data/DEgenes/P3/ORG49_snDMSOvsDMSO.csv')
+write.csv(all_genes, file = 'data/DEgenes/P3/ORG49_snDMSOvsDMSO.csv')
 
 create_dt_genes(org49_SNDMSOvsDMSO_DEgenes)
 
@@ -1333,7 +1322,7 @@ volcano_plot <- EnhancedVolcano(all_genes,
                                 colCustom = keyvals)
 volcano_plot
 
-ggsave(plot= volcano_plot, filename = '../output/P3/VP_org49_SNDMSOvsDMSO.png', height=8, width=6)
+ggsave(plot= volcano_plot, filename = 'output/P3/VP_org49_SNDMSOvsDMSO.png', height=8, width=6)
 
 ```
 
@@ -1344,14 +1333,14 @@ Differentially expressed genes between (PAC_PAC - PAC_DMSO) and (NC_PAC-NC_DMSO)
 ```{r}
 ### following limma workflow
 ### difference between PAC and DMSO across concentrations
-fit <- lmFit(v, design)
+invisible(capture.output(fit <- lmFit(v, design)))
 fit <- contrasts.fit(fit, long_PAC)
 fit <- treat(fit, lfc=log(1.2))
 all_genes <- topTreat(fit, number=Inf)
 org49_longPAC_DEgenes <- topTreat(fit, p.value = p_value_threshold, number=Inf, sort.by='p')
 
 create_dt(all_genes)
-write.csv(all_genes, file = '../data/DEgenes/P3/ORG49_longPAC.csv')
+write.csv(all_genes, file = 'data/DEgenes/P3/ORG49_longPAC.csv')
 
 ### Print summary of DE genes table
 total <- paste('• TOTAL DE genes:',length(rownames(org49_longPAC_DEgenes)))
@@ -1368,14 +1357,14 @@ Differentially expressed genes between (SN38_SN38 - SN38_DMSO) and (NC_SN38-NC_D
 ```{r}
 ### following limma workflow
 ### difference between SN38 and DMSO across concentrations
-fit <- lmFit(v, design)
+invisible(capture.output(fit <- lmFit(v, design)))
 fit <- contrasts.fit(fit, long_SN38)
 fit <- treat(fit, lfc=log(1.2))
 all_genes <- topTreat(fit, number=Inf)
 org49_longSN38_DEgenes <- topTreat(fit, p.value = p_value_threshold, number=Inf, sort.by='p')
 
 create_dt_genes(org49_longSN38_DEgenes)
-write.csv(all_genes, file = '../data/DEgenes/P3/ORG49_longSN38.csv')
+write.csv(all_genes, file = 'data/DEgenes/P3/ORG49_longSN38.csv')
 
 ### Print summary of DE genes table
 total <- paste('• TOTAL DE genes:',length(rownames(org49_longSN38_DEgenes)))
@@ -1398,6 +1387,7 @@ x <- list(`nc(PAC-DMSO)`=rownames(org49_ncPAC_DEgenes),
 ```
 
 ##### ncPAC VS ncSN38
+
 ```{r, fig.height=6, fig.width=6}
 x.table <- venn(x[c("nc(PAC-DMSO)","nc(SN38-DMSO)")], show.plot = FALSE)
 x_attributes <- attributes(x.table)
@@ -1427,6 +1417,7 @@ ggvenn(x, columns = c('nc(PAC-DMSO)','PDMSOvsDMSO'),
 ```
 
 ##### ncSN38 VS snSN38
+
 ```{r, fig.height=6, fig.width=6}
 x.table <- venn(x[c("nc(SN38-DMSO)","SNDMSOvsDMSO")], show.plot = FALSE)
 x_attributes <- attributes(x.table)
@@ -1443,6 +1434,7 @@ common_genes <- x_attributes$intersections$`nc(SN38-DMSO):SNDMSOvsDMSO`
   • `r common_genes`
 
 ##### paPAC VS snSN38
+
 ```{r, fig.height=6, fig.width=6}
 x.table <- venn(x[c("PDMSOvsDMSO","SNDMSOvsDMSO")], show.plot = FALSE)
 x_attributes <- attributes(x.table)
@@ -1459,6 +1451,7 @@ common_genes <- x_attributes$intersections$`PDMSOvsDMSO:SNDMSOvsDMSO`
   • `r common_genes`
 
 ##### all comparisons
+
 ```{r}
 x.table <- venn(x, show.plot = FALSE)
 x_attributes <- attributes(x.table)
@@ -1510,7 +1503,7 @@ limma::cameraPR(statistic = statistic,
        use.ranks = TRUE)
 ```
 
-#### Heatpmap of marker genes
+#### Heatmap of marker genes
 
 ```{r}
 genes <- c('EPCAM', 'CDH1', 'KRT8', 'KRT18',  'KRT19', 'AOC1', 'GPX3', 'CD44', 'PROM1', 'RGCC', 'MKI67','PCNA','CDKN1A','CDKN1B', 'HK2','LDHA','ATP5F1A','ATP5F1B','ATP5F1C','ATP5F1D','ATP5F1E', 'BRCA1', 'RAD51', 'ATM', 'ATRX', 'BCL2L1','BCL2L12','BCL2L13','BCL2L15', 'BAK1', 'BAX')
@@ -1594,7 +1587,12 @@ splintr <- as.factor(sampleinfo$SPLINTR)
 ### without intercept (means model)
 design <- model.matrix(~0+treatment+splintr+concentration)
 rownames(design) <- rownames(sampleinfo)
-datatable(design)
+
+design %>%
+  kbl(caption = "<span style='color: black; font-family: Cambria, serif;'>ORG66 Design matrix</span>", escape = FALSE) %>%
+  kable_styling(html_font = "Cambria") %>%
+  scroll_box(width = "100%", height = "400px")
+
 org66_design <- design
 
 NC_pacvsdmso <- makeContrasts(treatmentNC_PACL-treatmentNC_DMSO,levels=colnames(design))
@@ -1618,6 +1616,7 @@ counts <- DGEList(counts = counts) %>%
   calcNormFactors(method = 'TMMwsp')
 v <- voom(counts, design, plot = T)
 org66_voom_mat <- v
+saveRDS(org66_voom_mat, file='output/P3/org66_voom_matrix_p3.rds')
 ```
 
 RLE of all ORG66 wells before and after normalisation:
@@ -1635,13 +1634,13 @@ Differentially expressed genes between NC Pac and NC DMSO in ORG66:
 ```{r}
 ### following limma workflow
 ### difference between PAC and DMSO across concentrations
-fit <- lmFit(v, design)
+invisible(capture.output(fit <- lmFit(v, design)))
 fit <- contrasts.fit(fit, NC_pacvsdmso)
 fit <- treat(fit, lfc=log(1.2))
 org66_ncPAC_fit <- fit
 all_genes <- topTreat(fit, number=Inf)
 org66_ncPAC_DEgenes <- topTreat(fit, p.value = p_value_threshold, number=Inf, sort.by='p')
-write.csv(all_genes, file = '../data/DEgenes/P3/ORG66_ncPACvsDMSO.csv')
+write.csv(all_genes, file = 'data/DEgenes/P3/ORG66_ncPACvsDMSO.csv')
 
 create_dt_genes(org66_ncPAC_DEgenes)
 
@@ -1686,7 +1685,7 @@ volcano_plot <- EnhancedVolcano(all_genes,
                                 colCustom = keyvals)
 volcano_plot
 
-ggsave(plot= volcano_plot, filename = '../output/P3/VP_org66_ncPACvsDMSO.png', height=8, width=6)
+ggsave(plot= volcano_plot, filename = 'output/P3/VP_org66_ncPACvsDMSO.png', height=8, width=6)
 
 ```
 
@@ -1697,13 +1696,13 @@ Differentially expressed genes between NC SN38 and NC DMSO in ORG66:
 ```{r}
 ### following limma workflow
 ### difference between SN38 and DMSO across concentrations
-fit <- lmFit(v, design)
+invisible(capture.output(fit <- lmFit(v, design)))
 fit <- contrasts.fit(fit, NC_sn38vsdmso)
 fit <- treat(fit, lfc=log(1.2))
 org66_ncSN38_fit <- fit
 all_genes <- topTreat(fit, number=Inf)
 org66_ncSN38_DEgenes <- topTreat(fit, p.value = p_value_threshold, number=Inf, sort.by='p')
-write.csv(all_genes, file = '../data/DEgenes/P3/ORG66_ncSN38vsDMSO.csv')
+write.csv(all_genes, file = 'data/DEgenes/P3/ORG66_ncSN38vsDMSO.csv')
 
 create_dt_genes(org66_ncSN38_DEgenes)
 
@@ -1714,6 +1713,7 @@ down <- paste('• DOWNREGULATED:',sum(org66_ncSN38_DEgenes$logFC<0))
 summary=paste (total, up, down, sep="\n")
 cat(summary[1])
 ```
+
 Volcano plot:
 
 ```{r, fig.height=8, fig.width=6}
@@ -1747,7 +1747,7 @@ volcano_plot <- EnhancedVolcano(all_genes,
                                 colCustom = keyvals)
 volcano_plot
 
-ggsave(plot= volcano_plot, filename = '../output/P3/VP_org66_ncSN38vsDMSO.png', height=8, width=6)
+ggsave(plot= volcano_plot, filename = 'output/P3/VP_org66_ncSN38vsDMSO.png', height=8, width=6)
 
 ```
 
@@ -1758,13 +1758,13 @@ Differentially expressed genes between PAC_PAC and PAC_DMSO in ORG66:
 ```{r}
 ### following limma workflow
 ### difference between PAC and DMSO across concentrations
-fit <- lmFit(v, design)
+invisible(capture.output(fit <- lmFit(v, design)))
 fit <- contrasts.fit(fit, PAC_pacvsdmso)
 fit <- treat(fit, lfc=log(1.2))
 org66_paPAC_fit <- fit
 all_genes <- topTreat(fit, number=Inf)
 org66_paPAC_DEgenes <- topTreat(fit, p.value = p_value_threshold, number=Inf, sort.by='p')
-write.csv(all_genes, file = '../data/DEgenes/P3/ORG66_paPACvsDMSO.csv')
+write.csv(all_genes, file = 'data/DEgenes/P3/ORG66_paPACvsDMSO.csv')
 
 create_dt(all_genes)
 
@@ -1775,6 +1775,7 @@ down <- paste('• DOWNREGULATED:',sum(org66_paPAC_DEgenes$logFC<0))
 summary=paste (total, up, down, sep="\n")
 cat(summary[1])
 ```
+
 Volcano plot:
 
 ```{r, fig.height=8, fig.width=6}
@@ -1808,7 +1809,7 @@ volcano_plot <- EnhancedVolcano(all_genes,
                                 colCustom = keyvals)
 volcano_plot
 
-ggsave(plot= volcano_plot, filename = '../output/P3/VP_org66_paPACvsDMSO.png', height=8, width=6)
+ggsave(plot= volcano_plot, filename = 'output/P3/VP_org66_paPACvsDMSO.png', height=8, width=6)
 
 ```
 
@@ -1819,13 +1820,13 @@ Differentially expressed genes between SN38_SN38 and SN38_DMSO in ORG66:
 ```{r}
 ### following limma workflow
 ### difference between SN38 and DMSO across concentrations
-fit <- lmFit(v, design)
+invisible(capture.output(fit <- lmFit(v, design)))
 fit <- contrasts.fit(fit, SN38_sn38vsdmso)
 fit <- treat(fit, lfc=log(1.2))
 org66_snSN38_fit <- fit
 all_genes <- topTreat(fit, number=Inf)
 org66_snSN38_DEgenes <- topTreat(fit, p.value = p_value_threshold, number=Inf, sort.by='p')
-write.csv(all_genes, file = '../data/DEgenes/P3/ORG66_snSN38vsDMSO.csv')
+write.csv(all_genes, file = 'data/DEgenes/P3/ORG66_snSN38vsDMSO.csv')
 
 create_dt_genes(org66_snSN38_DEgenes)
 
@@ -1870,7 +1871,7 @@ volcano_plot <- EnhancedVolcano(all_genes,
                                 colCustom = keyvals)
 volcano_plot
 
-ggsave(plot= volcano_plot, filename = '../output/P3/VP_org66_snSN38vsDMSO.png', height=8, width=6)
+ggsave(plot= volcano_plot, filename = 'output/P3/VP_org66_snSN38vsDMSO.png', height=8, width=6)
 
 ```
 
@@ -1881,14 +1882,14 @@ Differentially expressed genes between PAC_PAC and NC_DMSO in ORG66:
 ```{r}
 ### following limma workflow
 
-fit <- lmFit(v, design)
+invisible(capture.output(fit <- lmFit(v, design)))
 fit <- contrasts.fit(fit, PDMSOvsDMSO)
 fit <- treat(fit, lfc=log2(1.2))
 org66_PDMSOvsDMSO_fit <- fit
-saveRDS(org66_PDMSOvsDMSO_fit, file = '../output/P3/org66_paDMSOvsDMSO_fit.rds')
+saveRDS(org66_PDMSOvsDMSO_fit, file = 'output/P3/org66_paDMSOvsDMSO_fit.rds')
 all_genes <- topTreat(fit, number=Inf)
 org66_PDMSOvsDMSO_DEgenes <- topTreat(fit, p.value = p_value_threshold, number=Inf, sort.by='p')
-write.csv(all_genes, file = '../data/DEgenes/P3/ORG66_paDMSOvsDMSO.csv')
+write.csv(all_genes, file = 'data/DEgenes/P3/ORG66_paDMSOvsDMSO.csv')
 
 create_dt_genes(org66_PDMSOvsDMSO_DEgenes)
 
@@ -1933,7 +1934,7 @@ volcano_plot <- EnhancedVolcano(all_genes,
                                 colCustom = keyvals)
 volcano_plot
 
-ggsave(plot= volcano_plot, filename = '../output/P3/VP_org66_paDMSOvsDMSO.png', height=8, width=6)
+ggsave(plot= volcano_plot, filename = 'output/P3/VP_org66_paDMSOvsDMSO.png', height=8, width=6)
 ```
 
 ##### SN38_DMSO - NC_DMSO
@@ -1943,14 +1944,14 @@ Differentially expressed genes between SN38_dmso and NC_DMSO in ORG66:
 ```{r}
 ### following limma workflow
 
-fit <- lmFit(v, design)
+invisible(capture.output(fit <- lmFit(v, design)))
 fit <- contrasts.fit(fit, SNDMSOvsDMSO)
 fit <- treat(fit, lfc=log2(1.2))
 org66_SNDMSOvsDMSO_fit <- fit
-saveRDS(org66_SNDMSOvsDMSO_fit, file = '../output/P3/org66_snDMSOvsDMSO_fit.rds')
+saveRDS(org66_SNDMSOvsDMSO_fit, file = 'output/P3/org66_snDMSOvsDMSO_fit.rds')
 all_genes <- topTreat(fit, number=Inf)
 org66_SNDMSOvsDMSO_DEgenes <- topTreat(fit, p.value = p_value_threshold, number=Inf, sort.by='p')
-write.csv(all_genes, file = '../data/DEgenes/P3/ORG66_snDMSOvsDMSO.csv')
+write.csv(all_genes, file = 'data/DEgenes/P3/ORG66_snDMSOvsDMSO.csv')
 
 create_dt_genes(org66_SNDMSOvsDMSO_DEgenes)
 
@@ -1995,7 +1996,7 @@ volcano_plot <- EnhancedVolcano(all_genes,
                                 colCustom = keyvals)
 volcano_plot
 
-ggsave(plot= volcano_plot, filename = '../output/P3/VP_org66_SNDMSOvsDMSO.png', height=8, width=6)
+ggsave(plot= volcano_plot, filename = 'output/P3/VP_org66_SNDMSOvsDMSO.png', height=8, width=6)
 ```
 
 ##### (PAC_PAC - PAC_DMSO) - (NC_PAC-NC_DMSO)
@@ -2005,14 +2006,14 @@ Differentially expressed genes between (PAC_PAC - PAC_DMSO) and (NC_PAC-NC_DMSO)
 ```{r}
 ### following limma workflow
 ### difference between PAC and DMSO across concentrations
-fit <- lmFit(v, design)
+invisible(capture.output(fit <- lmFit(v, design)))
 fit <- contrasts.fit(fit, long_PAC)
 fit <- treat(fit, lfc=log(1.2))
 all_genes <- topTreat(fit, number=Inf)
 org66_longPAC_DEgenes <- topTreat(fit, p.value = p_value_threshold, number=Inf, sort.by='p')
 
 create_dt_genes(all_genes)
-write.csv(all_genes, file = '../data/DEgenes/P3/ORG66_longPAC.csv')
+write.csv(all_genes, file = 'data/DEgenes/P3/ORG66_longPAC.csv')
 
 ### Print summary of DE genes table
 total <- paste('• TOTAL DE genes:',length(rownames(org66_longPAC_DEgenes)))
@@ -2029,14 +2030,14 @@ Differentially expressed genes between (SN38_SN38 - SN38_DMSO) and (NC_SN38-NC_D
 ```{r}
 ### following limma workflow
 ### difference between SN38 and DMSO across concentrations
-fit <- lmFit(v, design)
+invisible(capture.output(fit <- lmFit(v, design)))
 fit <- contrasts.fit(fit, long_SN38)
 fit <- treat(fit, lfc=log(1.2))
 all_genes <- topTreat(fit, number=Inf)
 org66_longSN38_DEgenes <- topTreat(fit, p.value = p_value_threshold, number=Inf, sort.by='p')
 
 create_dt_genes(org66_longSN38_DEgenes)
-write.csv(all_genes, file = '../data/DEgenes/P3/ORG66_longSN38.csv')
+write.csv(all_genes, file = 'data/DEgenes/P3/ORG66_longSN38.csv')
 
 ### Print summary of DE genes table
 total <- paste('• TOTAL DE genes:',length(rownames(org66_longSN38_DEgenes)))
@@ -2053,15 +2054,12 @@ cat(summary[1])
 
 x <- list(`nc(PAC-DMSO)`=rownames(org66_ncPAC_DEgenes),
           `nc(SN38-DMSO)`=rownames(org66_ncSN38_DEgenes),
-          `PPAC-DMSO`=rownames(org66_PDMSOvsDMSO_DEgenes),
-          `SNSN38-DMSO`=rownames(org66_SNDMSOvsDMSO_DEgenes))
-
-x <- list(`PPAC-DMSO`=rownames(org66_PDMSOvsDMSO_DEgenes),
-          `SNSN38-DMSO`=rownames(org66_SNDMSOvsDMSO_DEgenes))
-
+          `pa(PAC-DMSO)`=rownames(org66_paPAC_DEgenes),
+          `sn(SN38-DMSO)`=rownames(org66_snSN38_DEgenes))
 ```
 
 ##### ncPAC VS ncSN38
+
 ```{r, fig.height=6, fig.width=6}
 x.table <- venn(x[c("nc(PAC-DMSO)","nc(SN38-DMSO)")], show.plot = FALSE)
 x_attributes <- attributes(x.table)
@@ -2078,6 +2076,7 @@ common_genes <- x_attributes$intersections$`nc(PAC-DMSO):nc(SN38-DMSO)`
   • `r common_genes`
 
 ##### ncPAC VS paPAC
+
 ```{r, fig.height=6, fig.width=6}
 x.table <- venn(x[c("nc(PAC-DMSO)","pa(PAC-DMSO)")], show.plot = FALSE)
 x_attributes <- attributes(x.table)
@@ -2094,6 +2093,7 @@ common_genes <- x_attributes$intersections$`nc(PAC-DMSO):pa(PAC-DMSO)`
   • `r common_genes`
 
 ##### ncSN38 VS snSN38
+
 ```{r, fig.height=6, fig.width=6}
 x.table <- venn(x[c("nc(SN38-DMSO)","sn(SN38-DMSO)")], show.plot = FALSE)
 x_attributes <- attributes(x.table)
@@ -2109,12 +2109,13 @@ common_genes <- x_attributes$intersections$`nc(SN38-DMSO):sn(SN38-DMSO)`
 
   • `r common_genes`
 
-##### paPAC VS snSN38
+##### paPAC-paDMSO VS snSN38-snDMSO
+
 ```{r, fig.height=6, fig.width=6}
-x.table <- venn(x[c("PPAC-DMSO","SNSN38-DMSO")], show.plot = FALSE)
+x.table <- venn(x[c("pa(PAC-DMSO)","sn(SN38-DMSO)")], show.plot = FALSE)
 x_attributes <- attributes(x.table)
 
-ggvenn(x, columns = c('PPAC-DMSO','SNSN38-DMSO'), 
+ggvenn(x, columns = c("pa(PAC-DMSO)","sn(SN38-DMSO)"), 
        show_percentage = FALSE,
        text_size = 8)
 
@@ -2126,6 +2127,7 @@ common_genes <- x_attributes$intersections$`PPAC-DMSO:SNSN38-DMSO`
   • `r common_genes`
 
 ##### all comparisons
+
 ```{r}
 x.table <- venn(x, show.plot = FALSE)
 x_attributes <- attributes(x.table)
@@ -2139,55 +2141,6 @@ common_genes <- x_attributes$intersections$`nc(PAC-DMSO):nc(SN38-DMSO):pa(PAC-DM
 
 `r length(common_genes)` genes were shared between all treatments
 
-#### Heatpmap of marker genes
-
-```{r}
-genes <- c('EPCAM', 'CDH1', 'KRT8', 'KRT18',  'KRT19', 'AOC1', 'GPX3', 'CD44', 'PROM1', 'RGCC', 'MKI67','PCNA','CDKN1A','CDKN1B', 'HK2','LDHA','ATP5F1A','ATP5F1B','ATP5F1C','ATP5F1D','ATP5F1E', 'BRCA1', 'RAD51', 'ATM', 'ATRX', 'BCL2L1','BCL2L12','BCL2L13','BCL2L15', 'BAK1', 'BAX')
-
-marker_type <- data.frame(marker = c(rep('Epithelial',7), rep('Mesenchymal',3), rep('Proliferative',2), rep('Quiescence', 2), rep('Glycolysis', 2), rep('OxPhos', 5), rep('DNA Damage', 4), rep('Anti-apoptotic', 3), rep('Pro-apoptotic', 3)))
-rownames(marker_type) <- genes
-
-### PAC_DMSO vs NC_DMSO
-samples_of_interest <- sampleinfo[sampleinfo$Treatment_Combination=='NC_DMSO'|
-                                    sampleinfo$Treatment_Combination=='PAC_DMSO',c('label')]
-heatmap_counts <- as.data.frame(org66_voom_mat$E[genes,samples_of_interest])
-
-### Setting up annotation data frame
-type_annotation <- data.frame(Treatment = as.factor(sampleinfo[,c('Treatment_Combination')]),
-                              Concentration = as.factor(sampleinfo[,c('Concentration_1')]))
-rownames(type_annotation) <- rownames(sampleinfo)
-
-pheatmap(heatmap_counts,
-         border_color = 'NA',
-         annotation_col = type_annotation,
-         annotation_row = marker_type,
-         treeheight_row = 0,
-         cellheight = 8,
-         color=rev(red_blue_palette), 
-         cluster_rows = FALSE,
-         cluster_cols = TRUE)
-
-
-### SN38_DMSO vs NC_DMSO
-samples_of_interest <- sampleinfo[sampleinfo$Treatment_Combination=='NC_DMSO'|
-                                    sampleinfo$Treatment_Combination=='SN38_DMSO',c('label')]
-heatmap_counts <- as.data.frame(org66_voom_mat$E[genes,samples_of_interest])
-
-### Setting up annotation data frame
-type_annotation <- data.frame(Treatment = as.factor(sampleinfo[,c('Treatment_Combination')]),
-                              Concentration = as.factor(sampleinfo[,c('Concentration_1')]))
-rownames(type_annotation) <- rownames(sampleinfo)
-
-pheatmap(heatmap_counts,
-         border_color = 'NA',
-         annotation_col = type_annotation,
-         annotation_row = marker_type,
-         treeheight_row = 0,
-         cellheight = 8,
-         color=rev(red_blue_palette), 
-         cluster_rows = FALSE,
-         cluster_cols = TRUE)
-```
 
 ### {-}
 
@@ -2219,6 +2172,7 @@ common_genes <- x_attributes$intersections$`org38:org66`
   • `r common_genes`
 
 #### nc(SN38 - DMSO)
+
 ```{r}
 ### Venn Diagram df
 x <- list(org38=rownames(org38_ncSN38_DEgenes),
@@ -2239,7 +2193,8 @@ common_genes <- x_attributes$intersections$`org38:org49:org66`
 
   • `r common_genes`
   
-#### paPAC-ncDMSO
+#### paDMSO-ncDMSO
+
 ```{r}
 ### Venn Diagram df
 x <- list(org38=rownames(org38_PDMSOvsDMSO_DEgenes),
@@ -2260,7 +2215,8 @@ common_genes <- x_attributes$intersections$`org38:org49:org66`
 
   • `r common_genes`
   
-#### snSN38-ncDMSO
+#### snDMSO-ncDMSO
+
 ```{r}
 ### Venn Diagram df
 x <- list(org38=rownames(org38_SNDMSOvsDMSO_DEgenes),
@@ -2379,6 +2335,7 @@ limma::cameraPR(statistic = statistic,
 ```
 
 #### ORG49 SN38
+
 ```{r, fig.height=5, fig.width=6}
 ### first set 
 statistic <- org49_ncSN38_fit$t[,1]
@@ -2398,26 +2355,29 @@ limma::cameraPR(statistic = statistic,
 ```
 
 #### ORG66 PAC
+
 ```{r, fig.height=5, fig.width=6}
-### first set 
-statistic <- org66_ncPAC_fit$t[,1]
-
-### second (comparison set)
-set2_upregulated <- rownames(org66_paPAC_DEgenes[org66_paPAC_DEgenes$logFC > 0,])
-set2_downregulated <- rownames(org66_paPAC_DEgenes[org66_paPAC_DEgenes$logFC < 0,])
-
-### upregulated barcode plot
-limma::barcodeplot(statistic = statistic,index=set2_upregulated,index2=set2_downregulated,xlab='t-statistic',labels=c("downregulated", "upregulated"), main= "Genes ranked according to t-statistic in ncPAC-ncDMSO") 
-legend("top",legend=c("upregulated in paPAC - paDMSO","downregulated in paPAC - paDMSO"),lwd=2,box.lty=0,col=c("red","blue"), cex=0.8, border=NULL, inset=c(0.3,-0.1), xpd=NA)
-
-### competitive gene set testing (pre-ranked)
-limma::cameraPR(statistic = statistic,
-       index = list(upregulated=set2_upregulated, downregulated=set2_downregulated),
-       use.ranks = TRUE)
+# ### first set 
+# statistic <- org66_ncPAC_fit$t[,1]
+# 
+# ### second (comparison set)
+# set2_upregulated <- rownames(org66_paPAC_DEgenes[org66_paPAC_DEgenes$logFC > 0,])
+# set2_downregulated <- rownames(org66_paPAC_DEgenes[org66_paPAC_DEgenes$logFC < 0,])
+# 
+# ### upregulated barcode plot
+# limma::barcodeplot(statistic = statistic,index=set2_upregulated,index2=set2_downregulated,xlab='t-statistic',labels=c("downregulated", "upregulated"), main= "Genes ranked according to t-statistic in ncPAC-ncDMSO") 
+# legend("top",legend=c("upregulated in paPAC - paDMSO","downregulated in paPAC - paDMSO"),lwd=2,box.lty=0,col=c("red","blue"), cex=0.8, border=NULL, inset=c(0.3,-0.1), xpd=NA)
+# 
+# ### competitive gene set testing (pre-ranked)
+# limma::cameraPR(statistic = statistic,
+#        index = list(upregulated=set2_upregulated, downregulated=set2_downregulated),
+#        use.ranks = TRUE)
 
 ```
+*No DEGs to plot*
 
 #### ORG66 SN38
+
 ```{r, fig.height=5, fig.width=6}
 ### first set 
 statistic <- org66_ncSN38_fit$t[,1]
@@ -2576,20 +2536,22 @@ limma::cameraPR(statistic = statistic,
 paPAC - paDMSO: 
 
 ```{r, fig.height=5, fig.width=6}
-### first set 
-statistic <- org38_paPAC_fit$t[,1]
-### second (comparison set)
-set2_upregulated <- rownames(org66_paPAC_DEgenes[org66_paPAC_DEgenes$logFC > 0,])
-set2_downregulated <- rownames(org66_paPAC_DEgenes[org66_paPAC_DEgenes$logFC < 0,])
-### upregulated barcode plot
-limma::barcodeplot(statistic = statistic,index=set2_upregulated,index2=set2_downregulated,xlab='t-statistic',labels=c("downregulated", "upregulated"), main= "Genes ranked according to t-statistic in ORG38 paPAC-paDMSO") 
-legend("top",legend=c("upregulated in ORG66 paPAC-paDMSO","downregulated in ORG66 paPAC-paDMSO"),lwd=2,box.lty=0,col=c("red","blue"), cex=0.8, border=NULL, inset=c(0.3,-0.1), xpd=NA)
+# ### first set 
+# statistic <- org38_paPAC_fit$t[,1]
+# ### second (comparison set)
+# set2_upregulated <- rownames(org66_paPAC_DEgenes[org66_paPAC_DEgenes$logFC > 0,])
+# set2_downregulated <- rownames(org66_paPAC_DEgenes[org66_paPAC_DEgenes$logFC < 0,])
+# ### upregulated barcode plot
+# limma::barcodeplot(statistic = statistic,index=set2_upregulated,index2=set2_downregulated,xlab='t-statistic',labels=c("downregulated", "upregulated"), main= "Genes ranked according to t-statistic in ORG38 paPAC-paDMSO") 
+# legend("top",legend=c("upregulated in ORG66 paPAC-paDMSO","downregulated in ORG66 paPAC-paDMSO"),lwd=2,box.lty=0,col=c("red","blue"), cex=0.8, border=NULL, inset=c(0.3,-0.1), xpd=NA)
+# 
+# ### competitive gene set testing (pre-ranked)
+# limma::cameraPR(statistic = statistic,
+#        index = list(upregulated=set2_upregulated, downregulated=set2_downregulated),
+#        use.ranks = TRUE)
+```
 
-### competitive gene set testing (pre-ranked)
-limma::cameraPR(statistic = statistic,
-       index = list(upregulated=set2_upregulated, downregulated=set2_downregulated),
-       use.ranks = TRUE)
-
+```{r}
 ### first set 
 statistic <- org66_paPAC_fit$t[,1]
 ### second (comparison set)
@@ -2606,7 +2568,6 @@ limma::cameraPR(statistic = statistic,
 ```
 
 snSN38 - snDMSO: 
-
 
 ```{r, fig.height=5, fig.width=6}
 ### first set 
@@ -2741,6 +2702,7 @@ limma::cameraPR(statistic = statistic,
 ```
 
 ORG38 vs ORG49
+
 ```{r, fig.height=5, fig.width=6}
 ### first set 
 statistic <- org49_PDMSOvsDMSO_fit$t[,1]
@@ -2836,6 +2798,7 @@ limma::cameraPR(statistic = statistic,
        index = list(upregulated=set2_upregulated, downregulated=set2_downregulated),
        use.ranks = TRUE)
 ```
+
 ORG38 vs ORG49
 
 ```{r, fig.height=5, fig.width=6}
@@ -2928,7 +2891,7 @@ set2_downregulated <- rownames(org38_PDMSOvsDMSO_DEgenes[org38_PDMSOvsDMSO_DEgen
 plot <- limma::barcodeplot(statistic = statistic,index=set2_upregulated,index2=set2_downregulated,xlab='t-statistic',labels=c("downregulated", "upregulated"), main= "Genes ranked according to t-statistic in ORG38 snDMSO-ncDMSO") 
 legend("top",legend=c("upregulated in ORG38 paDMSO-ncDMSO","downregulated in ORG38 paDMSO-ncDMSO"),lwd=2,box.lty=0,col=c("red","blue"), cex=0.8, border=NULL, inset=c(0.3,-0.1), xpd=NA)
 
-ggsave(plot, filename = '../output/P3/BP_org38_baseline_changes.png', width=6, height=8)
+ggsave(plot, filename = 'output/P3/BP_org38_baseline_changes.png', width=6, height=8)
 
 ### competitive gene set testing (pre-ranked)
 limma::cameraPR(statistic = statistic,
@@ -2961,7 +2924,7 @@ set2_downregulated <- rownames(org49_PDMSOvsDMSO_DEgenes[org49_PDMSOvsDMSO_DEgen
 plot <- limma::barcodeplot(statistic = statistic,index=set2_upregulated,index2=set2_downregulated,xlab='t-statistic',labels=c("downregulated", "upregulated"), main= "Genes ranked according to t-statistic in org49 snDMSO-ncDMSO") 
 legend("top",legend=c("upregulated in org49 paDMSO-ncDMSO","downregulated in org49 paDMSO-ncDMSO"),lwd=2,box.lty=0,col=c("red","blue"), cex=0.8, border=NULL, inset=c(0.3,-0.1), xpd=NA)
 
-ggsave(plot, filename = '../output/P3/BP_org49_baseline_changes.png', width=6, height=8)
+ggsave(plot, filename = 'output/P3/BP_org49_baseline_changes.png', width=6, height=8)
 
 ### competitive gene set testing (pre-ranked)
 limma::cameraPR(statistic = statistic,
@@ -3171,24 +3134,26 @@ legend("top",legend=c("upregulated in ncPAC - ncDMSO","downregulated in ncPAC - 
 limma::cameraPR(statistic = t_stat,
        index = list(upregulated=set2_upregulated, downregulated=set2_downregulated),
        use.ranks = TRUE)
+```
 
-### compared to paPAC-paDMSO
-### second (comparison set)
-set2_upregulated <- rownames(org66_paPAC_DEgenes[org66_paPAC_DEgenes$logFC > 0,])
-set2_upregulated<- names(t_stat[set2_upregulated])
-set2_upregulated <- set2_upregulated[!is.na(set2_upregulated)]
-
-set2_downregulated <- rownames(org66_paPAC_DEgenes[org66_paPAC_DEgenes$logFC < 0,])
-set2_downregulated<- names(t_stat[set2_downregulated])
-set2_downregulated <- set2_downregulated[!is.na(set2_downregulated)]
-
-limma::barcodeplot(statistic=t_stat,index=set2_upregulated, index2=set2_downregulated, xlab='t-statistic',labels=c("downregulated", "upregulated"), main= "P2 ranked according to PAC-DMSO in P1") 
-legend("top",legend=c("upregulated in paPAC - paDMSO","downregulated in paPAC - paDMSO"),lwd=2,box.lty=0,col=c("red","blue"), cex=0.8, border=NULL, inset=c(0.3,-0.1), xpd=NA)
-
-### competitive gene set testing (pre-ranked)
-limma::cameraPR(statistic = t_stat,
-       index = list(upregulated=set2_upregulated, downregulated=set2_downregulated),
-       use.ranks = TRUE)
+```{r}
+# ### compared to paPAC-paDMSO
+# ### second (comparison set)
+# set2_upregulated <- rownames(org66_paPAC_DEgenes[org66_paPAC_DEgenes$logFC > 0,])
+# set2_upregulated<- names(t_stat[set2_upregulated])
+# set2_upregulated <- set2_upregulated[!is.na(set2_upregulated)]
+# 
+# set2_downregulated <- rownames(org66_paPAC_DEgenes[org66_paPAC_DEgenes$logFC < 0,])
+# set2_downregulated<- names(t_stat[set2_downregulated])
+# set2_downregulated <- set2_downregulated[!is.na(set2_downregulated)]
+# 
+# limma::barcodeplot(statistic=t_stat,index=set2_upregulated, index2=set2_downregulated, xlab='t-statistic',labels=c("downregulated", "upregulated"), main= "P2 ranked according to PAC-DMSO in P1") 
+# legend("top",legend=c("upregulated in paPAC - paDMSO","downregulated in paPAC - paDMSO"),lwd=2,box.lty=0,col=c("red","blue"), cex=0.8, border=NULL, inset=c(0.3,-0.1), xpd=NA)
+# 
+# ### competitive gene set testing (pre-ranked)
+# limma::cameraPR(statistic = t_stat,
+#        index = list(upregulated=set2_upregulated, downregulated=set2_downregulated),
+#        use.ranks = TRUE)
 ```
 
 ```{r, fig.height=5, fig.width=6}
@@ -3402,6 +3367,7 @@ limma::cameraPR(statistic = t_stat,
        index = list(upregulated=set2_upregulated, downregulated=set2_downregulated),
        use.ranks = FALSE)
 ```
+
 #### ORG66
 
 Paclitaxel:
@@ -3431,37 +3397,39 @@ legend("top",legend=c("upregulated in ncPAC - ncDMSO","downregulated in ncPAC - 
 limma::cameraPR(statistic = t_stat,
        index = list(upregulated=set2_upregulated, downregulated=set2_downregulated),
        use.ranks = TRUE)
+```
 
+```{r}
 ### compared to paPAC-paDMSO
 ### second (comparison set)
 
-org66_P2_pac_fit <- readRDS('output/P2/org66_paPAC_fit.rds') 
-t_stat <- org66_P2_pac_fit$t[,1]
-
-set2_upregulated <- rownames(org66_paPAC_DEgenes[org66_paPAC_DEgenes$logFC > 0,])
-set2_upregulated<- names(t_stat[set2_upregulated])
-set2_upregulated <- set2_upregulated[!is.na(set2_upregulated)]
-
-set2_downregulated <- rownames(org66_paPAC_DEgenes[org66_paPAC_DEgenes$logFC < 0,])
-set2_downregulated<- names(t_stat[set2_downregulated])
-set2_downregulated <- set2_downregulated[!is.na(set2_downregulated)]
-
-### upregulated barcode plot
-limma::barcodeplot(statistic=t_stat,index=set2_upregulated, index2=set2_downregulated, xlab='t-statistic',labels=c("downregulated", "upregulated"), main= "P3 ranked according to paPAC-paDMSO in P1") 
-
-legend("top",legend=c("upregulated in paPAC - paDMSO","downregulated in paPAC - paDMSO"),lwd=2,box.lty=0,col=c("red","blue"), cex=0.8, border=NULL, inset=c(0.3,-0.1), xpd=NA)
-
-### competitive gene set testing (pre-ranked)
-limma::cameraPR(statistic = t_stat,
-       index = list(upregulated=set2_upregulated, downregulated=set2_downregulated),
-       use.ranks = TRUE)
+# org66_P2_pac_fit <- readRDS('output/P2/org66_paPAC_fit.rds') 
+# t_stat <- org66_P2_pac_fit$t[,1]
+# 
+# set2_upregulated <- rownames(org66_paPAC_DEgenes[org66_paPAC_DEgenes$logFC > 0,])
+# set2_upregulated<- names(t_stat[set2_upregulated])
+# set2_upregulated <- set2_upregulated[!is.na(set2_upregulated)]
+# 
+# set2_downregulated <- rownames(org66_paPAC_DEgenes[org66_paPAC_DEgenes$logFC < 0,])
+# set2_downregulated<- names(t_stat[set2_downregulated])
+# set2_downregulated <- set2_downregulated[!is.na(set2_downregulated)]
+# 
+# ### upregulated barcode plot
+# limma::barcodeplot(statistic=t_stat,index=set2_upregulated, index2=set2_downregulated, xlab='t-statistic',labels=c("downregulated", "upregulated"), main= "P3 ranked according to paPAC-paDMSO in P1") 
+# 
+# legend("top",legend=c("upregulated in paPAC - paDMSO","downregulated in paPAC - paDMSO"),lwd=2,box.lty=0,col=c("red","blue"), cex=0.8, border=NULL, inset=c(0.3,-0.1), xpd=NA)
+# 
+# ### competitive gene set testing (pre-ranked)
+# limma::cameraPR(statistic = t_stat,
+#        index = list(upregulated=set2_upregulated, downregulated=set2_downregulated),
+#        use.ranks = TRUE)
 ```
 
 SN38:
 
 ```{r, fig.height=5, fig.width=6}
 ### first set 
-org66_P2_SN38_fit <- readRDS('../output/P2/org66_ncSN38_fit.rds') 
+org66_P2_SN38_fit <- readRDS('output/P2/org66_ncSN38_fit.rds') 
 t_stat <- org66_P2_SN38_fit$t[,1]
 
 ### compared to ncPAC-ncDMSO
@@ -3487,7 +3455,7 @@ limma::cameraPR(statistic = t_stat,
 ### compared to paPAC-paDMSO
 ### second (comparison set)
 
-org66_P2_SN38_fit <- readRDS('../output/P2/org66_snSN38_fit.rds') 
+org66_P2_SN38_fit <- readRDS('output/P2/org66_snSN38_fit.rds') 
 t_stat <- org66_P2_SN38_fit$t[,1]
 
 set2_upregulated <- rownames(org66_snSN38_DEgenes[org66_snSN38_DEgenes$logFC > 0,])
@@ -3627,103 +3595,6 @@ limma::cameraPR(statistic = org66_snSN38_fit$t[,1],
        use.ranks = TRUE)
 ```
 
-## Alicia meeting 
-
-```{r}
-data <- org38_voom_mat
-
-### subset genes of interest 
-genes <- c('MUCL3','SDCBP2','PLAUR','TPI1')
-data <- data[genes,]
-
-### identify samples of interest by treatment group
-samples <- sampleinfo[sampleinfo$Treatment_Combination == 'NC_DMSO'|
-                        sampleinfo$Treatment_Combination == 'NC_PACL'|
-                        sampleinfo$Treatment_Combination == 'PAC_PACL'|
-                        sampleinfo$Treatment_Combination == 'PAC_DMSO',]
-samples <- samples$label
-
-### subset data to include only samples of interest
-data <- data[, samples]
-expr_data <- as.data.frame(t(data$E))
-
-### get treatment information
-samples <- rownames(expr_data)
-pretreatment_data <- sampleinfo[samples, c('PreTreatment')]
-platetreatment_data <- sampleinfo[samples, c('Treatment_1')]
-treatment_combination <- sampleinfo[samples, c('Treatment_Combination')]
-
-expr_data <- expr_data %>%
-  mutate(pretreatment = pretreatment_data) %>%
-  mutate(platetreatment = platetreatment_data) %>%
-  mutate(treatment_combination = treatment_combination) %>%
-  mutate(plate= "Plate 3")
-
-### calculate means of each group 
-mean_MUCL3 <- expr_data %>%
-  group_by(treatment_combination) %>%
-  summarise(mean_val = mean(MUCL3))
-
-mean_SDCBP2 <- expr_data %>%
-  group_by(treatment_combination) %>%
-  summarise(mean_val = mean(SDCBP2))
-
-mean_TPI1 <- expr_data %>%
-  group_by(treatment_combination) %>%
-  summarise(mean_val = mean(TPI1))
-
-mean_PLAUR <- expr_data %>%
-  group_by(treatment_combination) %>%
-  summarise(mean_val = mean(PLAUR))
-
-### add mean to expr_data for each treatment group
-expr_data <- expr_data %>%
-  mutate(MUCL3_mean = case_when(
-    treatment_combination == 'NC_DMSO' ~ '8.02',
-    treatment_combination == 'NC_PACL' ~ '10.2',
-    treatment_combination == 'PAC_DMSO' ~ '6.31',
-    treatment_combination == 'PAC_PACL' ~ '8.48',
-  )) %>%
-  mutate(SDCBP2_mean = case_when(
-    treatment_combination == 'NC_DMSO' ~ '7.26',
-    treatment_combination == 'NC_PACL' ~ '8.23',
-    treatment_combination == 'PAC_DMSO' ~ '6.84',
-    treatment_combination == 'PAC_PACL' ~ '8.51',
-  ))%>%
-  mutate(TPI1_mean = case_when(
-    treatment_combination == 'NC_DMSO' ~ '10.9',
-    treatment_combination == 'NC_PACL' ~ '9.62',
-    treatment_combination == 'PAC_DMSO' ~ '11.0',
-    treatment_combination == 'PAC_PACL' ~ '9.92',
-  ))%>%
-  mutate(PLAUR_mean = case_when(
-    treatment_combination == 'NC_DMSO' ~ '7.85',
-    treatment_combination == 'NC_PACL' ~ '9.36',
-    treatment_combination == 'PAC_DMSO' ~ '7.26',
-    treatment_combination == 'PAC_PACL' ~ '8.67',
-  ))
-
-### plotting
-ggplot(data=expr_data, aes(y=MUCL3, x=plate, colour = treatment_combination)) +
-  geom_point() +
-  facet_grid(~pretreatment) +
-  geom_hline(data = expr_data, aes(yintercept = as.numeric(MUCL3_mean), col=treatment_combination))
-
-ggplot(data=expr_data, aes(y=SDCBP2, x=plate, colour = treatment_combination)) +
-  geom_point() +
-  facet_grid(~pretreatment) +
-  geom_hline(data = expr_data, aes(yintercept = as.numeric(SDCBP2_mean), col=treatment_combination))
-
-ggplot(data=expr_data, aes(y=TPI1, x=plate, colour = treatment_combination)) +
-  geom_point() +
-  facet_grid(~pretreatment) +
-  geom_hline(data = expr_data, aes(yintercept = as.numeric(TPI1_mean), col=treatment_combination))
-
-ggplot(data=expr_data, aes(y=PLAUR, x=plate, colour = treatment_combination)) +
-  geom_point() +
-  facet_grid(~pretreatment) +
-  geom_hline(data = expr_data, aes(yintercept = as.numeric(PLAUR_mean), col=treatment_combination))
-```
 
 ## ANZGOG poster plots
 
@@ -3844,12 +3715,13 @@ limma::cameraPR(statistic = t_stat,
 ```
 
 ```{r, fig.height=5, fig.width = 6}
+
 ### compared to snSN38-snDMSO
 ### second (comparison set)
-org38_snSN38_DEgenes <- read.csv('../data/DEgenes/P3/org38_snSN38.csv')
+org38_snSN38_DEgenes <- read.csv('data/DEgenes/P3/ORG38_snSN38vsDMSO.csv')
 org38_snSN38_DEgenes <- org38_snSN38_DEgenes[org38_snSN38_DEgenes$adj.P.Val < 0.05, ]
 rownames(org38_snSN38_DEgenes) <- org38_snSN38_DEgenes$X
-org38_P2_SN38_fit <- readRDS('../output/P2/org38_snSN38_fit.rds') 
+org38_P2_SN38_fit <- readRDS('output/P2/org38_snSN38_fit.rds') 
 t_stat <- org38_P2_SN38_fit$t[,1]
 
 set2_upregulated <- rownames(org38_snSN38_DEgenes[org38_snSN38_DEgenes$logFC > 0,])
@@ -3874,7 +3746,7 @@ limma::cameraPR(statistic = t_stat,
 ORG49:
 
 ```{r, fig.height=5, fig.width = 6}
-setwd('/Users/dalvinikita/Documents/7_GitHub/MACseq-SPLINTR-Project/')
+
 org49_P2_SN38_fit <- readRDS('output/P2/org49_snSN38_fit.rds') 
 t_stat <- org49_P2_SN38_fit$t[,1]
 
@@ -3898,7 +3770,6 @@ limma::cameraPR(statistic = t_stat,
 ```
 
 ```{r, fig.height=5, fig.width = 6}
-setwd('/Users/dalvinikita/Documents/7_GitHub/MACseq-SPLINTR-Project/')
 org66_P2_SN38_fit <- readRDS('output/P2/org66_snSN38_fit.rds') 
 t_stat <- org66_P2_SN38_fit$t[,1]
 
@@ -3924,7 +3795,7 @@ limma::cameraPR(statistic = t_stat,
 Hallmark Geneset plots:
 
 ```{r, warning=FALSE}
-setwd('/Users/dalvinikita/Documents/7_GitHub/MACseq-SPLINTR-Project/')
+
 ### predefined gene sets 
 msigdb_hallmark_dnarepair <- read.gmt('data/MSigDB_Hallmark_Genesets/HALLMARK_DNA_REPAIR.v2025.1.Hs.gmt')
 msigdb_hallmark_apoptosis <- read.gmt('data/MSigDB_Hallmark_Genesets/HALLMARK_APOPTOSIS.v2025.1.Hs.gmt')

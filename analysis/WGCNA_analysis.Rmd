@@ -14,271 +14,1599 @@ library(Seurat)
 library(tidyseurat)
 library(stringr)
 library(WGCNA)
+library(tidyverse)
+library(edgeR)
+library(limma)
+library(DESeq2)
+library(ggplot2)
+library(tidyr)
+library(patchwork)
 ```
 
-## Data {.tabset}
+```{r}
+source('/Users/dalvinikita/Desktop/macpie/R/filter_genes_by_expression.R')
+```
+
+## Normalisation v1 (with empty cells)
+
+```{r}
 
 ### Plate 1
-```{r}
-### import metadata
-plate1_metadata<-read.csv("/Volumes/bioinf/home/ndalvi/MACseq_PMC228/metadata/PMC228.csv",header=T) %>%
+
+#import metadata
+metadata_p1<-read.csv("/Volumes/bioinf/home/ndalvi/MACseq_PMC228/metadata/PMC228.csv",header=T, check.names = FALSE) %>%
   arrange("Barcode") %>%
-  mutate(id=paste0("Plate_1","_",Organoid)) %>%
-  mutate(label=paste0("Plate1_",Treatment_1," ","(",Well_ID,")")) %>%
-  mutate(interaction_condition=paste0(Drug,".",SPLINTR)) %>%
-  mutate(analysis_condition=paste0(Organoid,".",SPLINTR,".",Time))
-  
+  mutate(Plate_Label="P1") %>%
+  mutate(Experiment_ID=paste0(Plate_ID,"_",Well_ID)) %>%
+  mutate(PreTreatment="NC") %>%
+  mutate(Treatment_Combination=paste0(PreTreatment,"_",Drug))%>%
+  mutate(Treatment_Combination=case_when(
+    str_detect(Treatment_Combination, "NC_PACLITAXEL") ~ "NC_PAC",
+    str_detect(Treatment_Combination, "NC_ ") ~ "EMPTY",
+    TRUE ~ Treatment_Combination)) %>%
+  mutate(label=paste0(Treatment_Combination,"_",Plate_Label,"_",Well_ID)) %>%
+  mutate(SPLINTR=case_when(
+    str_detect(SPLINTR, "SPL1") ~ "A",
+    str_detect(SPLINTR, "SPL2") ~ "B",
+    TRUE ~ SPLINTR))
 
-### load in count data 
+row.names(metadata_p1)<-metadata_p1$label
+
+#load in count data 
 raw_counts <- Read10X(data.dir = '/Users/dalvinikita/Documents/3_MACseq_PMC228/raw/PMC228/starsolo/SA_PMC228-null.Solo.out/Gene/raw')
-
-### filter for the minimum number of reads per gene per sample, as per edgeR
-row.names(plate1_metadata)<-plate1_metadata$label
-
-plate1_expr <- CreateSeuratObject(counts = raw_counts,
+mac_p1 <- CreateSeuratObject(counts = raw_counts,
                           project = 'PMC228',
                           min.cells = 1,
                           min.features = 1)
 
-plate1_expr[["percent.mt"]] <- PercentageFeatureSet(plate1_expr, pattern = "^mt-|^MT-")
-plate1_expr[["percent.ribo"]] <- PercentageFeatureSet(plate1_expr, pattern = "^Rp[slp][[:digit:]]|^Rpsa|^RP[SLP][[:digit:]]|^RPSA")
+# mac[["percent.mt"]] <- PercentageFeatureSet(mac, pattern = "^mt-|^MT-")
+# mac[["percent.ribo"]] <- PercentageFeatureSet(mac, pattern = "^Rp[slp][[:digit:]]|^Rpsa|^RP[SLP][[:digit:]]|^RPSA")
+# 
+# ### add location metadata
+# mac<- mac %>%
+#   inner_join(metadata,by=c(".cell"="Barcode"))
+# mac <- filter_genes_by_expression(mac,
+#                                        group_by = "Organoid",
+#                                        min_counts = 10,
+#                                        min_samples = 80)
+# 
+# ### exclude mito and ribo genes from the counts
+# mac<-mac[!grepl("^MT-",rownames(mac))]
+# mac<-mac[!grepl("^RP[SL][[:digit:]]|^RPLP[[:digit:]]|^RPSA",rownames(mac))]
+# colnames(mac)<- mac$label
 
-### add location metadata
-plate1_expr<- plate1_expr %>%
-  inner_join(plate1_metadata,by=c(".cell"="Barcode"))
-
-
-colnames(plate1_expr)<- plate1_expr$label
-
-columns_of_interest <- c("id", "Organoid", "Concentration_1", "Treatment_1", "SPLINTR")
-```
-
-
-### Plate 2
-```{r}
+### Plate 2 
 ### import metadata
-plate2_metadata<-read.csv("/Users/dalvinikita/Documents/11_MACseq_PMMSq042/PMMSq042.csv",header=T) %>%
+metadata_p2<-read.csv("/Users/dalvinikita/Documents/11_MACseq_PMMSq042/PMMSq042.csv",header=T) %>%
   arrange("Barcode") %>%
-  mutate(id=paste0("Plate_2","_",Organoid)) %>%
-  mutate(Treatment_Combination=paste0(substr(Cell_type,1,2),'_',substr(Treatment_1,1,4))) %>%
-  mutate(label=paste0("Plate2_",Treatment_Combination,"_",Well_ID)) %>%
+  mutate(id=gsub("Plate","",Plate_ID)) %>%
+  mutate(Plate_Label="P2") %>%
+  mutate(Experiment_ID=paste0(Plate_ID,"_",Well_ID)) %>%
+  mutate(PreTreatment=paste0(substr(Cell_type,1,2))) %>%
+  mutate(PreTreatment=case_when(
+    str_detect(PreTreatment, "Pa") ~ "PAC",
+    str_detect(PreTreatment, "SN") ~ "SN38",
+    TRUE ~ PreTreatment)) %>%
+  mutate(Treatment_Combination=paste0(PreTreatment,'_',substr(Treatment_1,1,4))) %>%
+  mutate(Treatment_Combination=case_when(
+    str_detect(Treatment_Combination, "NC_Pacl") ~ "NC_PAC",
+    str_detect(Treatment_Combination, "PAC_Pacl") ~ "PAC_PAC",
+    str_detect(Treatment_Combination, "PAC_Stau") ~ "PAC_STAUR",
+    str_detect(Treatment_Combination, "SN_Stau") ~ "SN_STAUR",
+    TRUE ~ Treatment_Combination)) %>%
   mutate(Concentration_1=as.factor(Concentration_1)) %>%
+  mutate(label=paste0(Treatment_Combination,"_",Plate_Label,"_",Well_ID)) %>%
   mutate(SPLINTR = str_sub(Cell_type,-1,-1)) %>%
-  mutate(group = paste0(Treatment_Combination,'.',SPLINTR)) %>%
-  mutate(combined_id = paste0(Cell_type, '_', Treatment_1))
+  mutate(SPLINTR =case_when(
+    str_detect(SPLINTR, "2") ~ "A2",
+    TRUE ~ SPLINTR)) %>%
+  mutate(group = paste0(Treatment_Combination,'.',SPLINTR)) 
 
+row.names(metadata_p2)<-metadata_p2$label
 
 ### load in count data 
 raw_counts <- Read10X(data.dir = '/Users/dalvinikita/Documents/11_MACseq_PMMSq042/raw')
-
-### filter for the minimum number of reads per gene per sample, as per edgeR
-row.names(plate2_metadata)<-plate2_metadata$label
-
-plate2_expr <- CreateSeuratObject(counts = raw_counts,
+mac_p2 <- CreateSeuratObject(counts = raw_counts,
                           project = 'PMMSq042',
                           min.cells = 1,
                           min.features = 1)
 
-plate2_expr[["percent.mt"]] <- PercentageFeatureSet(plate2_expr, pattern = "^mt-|^MT-")
-plate2_expr[["percent.ribo"]] <- PercentageFeatureSet(plate2_expr, pattern = "^Rp[slp][[:digit:]]|^Rpsa|^RP[SLP][[:digit:]]|^RPSA")
-
-### add location metadata
-plate2_expr<- plate2_expr %>%
-  inner_join(plate2_metadata,by=c(".cell"="Barcode"))
-
-
-colnames(plate2_expr)<- plate2_expr$label
-```
-
 ### Plate 3
-```{r}
 ### import metadata
-plate3_metadata<-read.csv("/Users/dalvinikita/Documents/13_MACseq_PMMSq057/metadata/PMMSq057_metadata.csv",header=T) %>%
+metadata_p3<-read.csv("/Users/dalvinikita/Documents/13_MACseq_PMMSq057/metadata/PMMSq057_metadata.csv",header=T) %>%
   arrange("Barcode") %>%
-    mutate(id=paste0("Plate_3_",Organoid)) %>%
+  mutate(Plate_ID="PMMSq057") %>%
+  mutate(Plate_Label="P3") %>%
+  mutate(Experiment_ID=paste0(Plate_ID,"_",Well_ID)) %>%
   mutate(Treatment_Combination=paste0(PreTreatment,'_',substr(Treatment_1,1,4))) %>%
-  mutate(label=paste0("Plate3_",Treatment_Combination,"_",Well_ID)) %>%
+  mutate(Treatment_Combination=case_when(
+    str_detect(Treatment_Combination, "NC_PACL") ~ "NC_PAC",
+    str_detect(Treatment_Combination, "PAC_PACL") ~ "PAC_PAC",
+    TRUE ~ Treatment_Combination)) %>%
+  mutate(label=paste0(Treatment_Combination,"_",Plate_Label,"_",Well_ID)) %>%
   mutate(Concentration_1=as.factor(Concentration_1)) %>%
-  mutate(group = paste0(Treatment_Combination,'.',SPLINTR))
+  mutate(group = paste0(Treatment_Combination,'.',SPLINTR)) %>%
+  mutate(Organoid=case_when(
+    str_detect(Organoid, "Org38") ~ "ORG38",
+    str_detect(Organoid, "Org49") ~ "ORG49",
+    str_detect(Organoid, "Org66") ~ "ORG66",
+    TRUE ~ Organoid))
 
-row.names(plate3_metadata)<-plate3_metadata$label
+row.names(metadata_p3)<-metadata_p3$label
 
 ### load in count data 
 raw_counts <- Read10X(data.dir = '/Users/dalvinikita/Documents/13_MACseq_PMMSq057/raw/starsolo/')
-
-### filter for the minimum number of reads per gene per sample, as per edgeR
-plate3_expr <- CreateSeuratObject(counts = raw_counts,
+mac_p3 <- CreateSeuratObject(counts = raw_counts,
                           project = 'PMMSq057',
                           min.cells = 1,
-                          min.features = 0)
+                          min.features = 1)
 
-plate3_expr[["percent.mt"]] <- PercentageFeatureSet(plate3_expr, pattern = "^mt-|^MT-")
-plate3_expr[["percent.ribo"]] <- PercentageFeatureSet(plate3_expr, pattern = "^Rp[slp][[:digit:]]|^Rpsa|^RP[SLP][[:digit:]]|^RPSA")
+
+### join metadata from P1,P2 and P3
+cols <- c('Plate_ID','Plate_Label','Well_ID','Row','Column','Barcode','Experiment_ID','Organoid','PreTreatment','Treatment_Combination','Concentration_1','Unit','Unit_1','Time','SPLINTR','label')
+
+metadata_master <- rbind(metadata_p1[,cols], metadata_p2[,cols])
+metadata_master <- rbind(metadata_master, metadata_p3[,cols])
+
+metadata_master <- metadata_master %>%
+  mutate(Treatment_Combination=case_when(
+    str_detect(Treatment_Combination, "NA_NA") ~ "EMPTY",
+    str_detect(Treatment_Combination, "NC_PAC") ~ "NC_PAC",
+    str_detect(Treatment_Combination, "NC_SN38") ~ "NC_SN38",
+    str_detect(Treatment_Combination, "NC_Stau") ~ "NC_STAUR",
+    str_detect(Treatment_Combination, "NC_STAU") ~ "NC_STAUR",
+    str_detect(Treatment_Combination, "PAC_STAU") ~ "PAC_STAUR",
+    str_detect(Treatment_Combination, "SN38_STAU") ~ "SN38_STAUR",
+    str_detect(Treatment_Combination, "SN38_Staur") ~ "SN38_STAUR",
+    str_detect(Treatment_Combination, "SN38_Stau") ~ "SN38_STAUR",
+    TRUE ~ Treatment_Combination)) %>%
+  mutate(Time=case_when(
+    str_detect(Time, "48") ~ "48H",
+    TRUE ~ Time)) %>%
+  mutate(Barcode=paste0(Plate_Label,"_",Barcode))
+
+rownames(metadata_master) <- metadata_master$Barcode
+
+### Join gene expression for P1,P2,P3
+mac_all <- merge(x=mac_p1,
+                 y=list(mac_p2, mac_p3),
+                 add.cell.ids = c("P1","P2","P3"),
+                 merge.data = FALSE,
+                 merge.dr = FALSE,
+                 project = "MACseq_MOC")
+SeuratObject::Layers(mac_all[["RNA"]])
+
+### join layers
+mac_all <- SeuratObject::JoinLayers(mac_all, assay = "RNA")
+counts_all <- SeuratObject::LayerData(
+  mac_all, assay = "RNA", layer = "counts"
+)
 
 ### add location metadata
-plate3_expr<- plate3_expr %>%
-  inner_join(plate3_metadata,by=c(".cell"="Barcode"))
+mac_all<- mac_all %>%
+  inner_join(metadata_master,by=c(".cell"="Barcode"))
 
-colnames(plate3_expr)<- plate3_expr$label
-```
-
-## {-}
-
-```{r}
-### joining dataframes together
-
-### Get common genes
-common_genes <- Reduce(intersect, list(rownames(plate1_expr),
-                                       rownames(plate2_expr),
-                                       rownames(plate3_expr)))
-
-# Subset each dataframe
-p1_common <- plate1_expr[common_genes, , drop = FALSE]
-p2_common <- plate2_expr[common_genes, , drop = FALSE]
-p3_common <- plate3_expr[common_genes, , drop = FALSE]
-
-df <- cbind(p1_common@assays$RNA$counts, p2_common@assays$RNA$counts)
-df <- cbind(df, p3_common@assays$RNA$counts)
-
-keep <- rowSums(cpm(df) > 10) >= 3
-
-df <- df[keep,]
-lcpm <- edgeR::cpm(df, log = TRUE)
-# ### combine metadata
-# metadata <- rbind(plate1_metadata, plate2_metadata)
-# metadata <- rbind(metadata, plate3_metadata)
-# rownames(metadata) <- metadata$label
+# mac_all <- filter_genes_by_expression(mac_all,
+#                                        group_by = "Organoid",
+#                                        min_counts = 25,
+#                                        min_samples = 100)
 # 
-# ### ensure metadata and expr data are ordered in the same way
-# sample_order <- colnames(df)
-# metadata <- metadata[sample_order,]
-
-input <- t(lcpm)
-input <- as.data.frame(input)
+# mac_all[["percent.mt"]] <- PercentageFeatureSet(mac_all, pattern = "^mt-|^MT-")
+# mac_all[["percent.ribo"]] <- PercentageFeatureSet(mac_all, pattern = "^Rp[slp][[:digit:]]|^Rpsa|^RP[SLP][[:digit:]]|^RPSA")
+# 
+# ### removing ORG60 as not part of chemoresistance experiment
+# mac_filtered <- mac_all %>%
+#   filter(Organoid=="ORG38" | Organoid=="ORG49" | Organoid=="ORG66")
+# 
+# ### removing Org60 from metadata 
+# samples <- colnames(mac_filtered)
+# metadata_filtered <- metadata_master[samples,]
 ```
 
 
 ```{r}
-allowWGCNAThreads()
-powers = c(c(1:10), seq(from = 12, to = 20, by = 2))
-sft = pickSoftThreshold(
-  input,             # <= Input data
-  blockSize = 10000,
-  powerVector = powers,
-  verbose = 5
+
+counts <- counts_all
+
+# Extract metadata from Seurat object
+metadata <- mac_all@meta.data
+
+# Make sure metadata is in exactly the same order as counts
+metadata <- metadata[colnames(counts), , drop = FALSE]
+
+# Check
+stopifnot(all(colnames(counts) == rownames(metadata)))
+
+cat("Number of genes:", nrow(counts), "\n")
+cat("Number of samples:", ncol(counts), "\n")
+
+# Check plates
+table(metadata$Plate_Label)
+
+# Check organoids
+table(metadata$Organoid)
+
+# Check treatment
+table(metadata$Treatment_Combination)
+```
+
+```{r}
+# Raw library size
+raw_lib_size <- colSums(counts)
+
+raw_lib_df <- data.frame(
+  Sample = names(raw_lib_size),
+  Raw_Library_Size = as.numeric(raw_lib_size),
+  Plate = metadata[names(raw_lib_size), "Plate_Label"],
+  Organoid = metadata[names(raw_lib_size), "Organoid"],
+  Treatment = metadata[names(raw_lib_size), "Treatment_Combination"]
+)
+
+# Raw library size distribution
+ggplot(raw_lib_df, aes(x = Raw_Library_Size, fill = Plate)) +
+  geom_histogram(bins = 40) +
+  scale_x_log10() +
+  theme_bw() +
+  labs(
+    title = "Unnormalised library sizes",
+    x = "Raw library size (log10 counts)",
+    y = "Number of samples"
+  )
+
+# Raw library size by plate
+ggplot(raw_lib_df,
+       aes(x = Plate, y = Raw_Library_Size)) +
+  geom_boxplot() +
+  geom_jitter(width = 0.15, alpha = 0.5) +
+  scale_y_log10() +
+  theme_bw() +
+  labs(
+    title = "Unnormalised library size by plate",
+    x = "Plate",
+    y = "Raw library size (log10 counts)"
+  )
+```
+```{r}
+### filter lowly expressed genes
+dge <- DGEList(
+  counts = counts
+)
+
+keep <- filterByExpr(
+  dge,
+  group = metadata$Organoid
+)
+
+cat("Genes before filtering:", nrow(counts), "\n")
+cat("Genes after filtering:", sum(keep), "\n")
+
+counts_filtered <- counts[keep, ]
+
+cat(
+  "Percentage retained:",
+  round(100 * sum(keep) / length(keep), 2),
+  "%\n"
+)
+```
+
+```{r}
+### edgeR TMM
+
+dge_tmm <- DGEList(
+  counts = counts_filtered
+)
+
+dge_tmm <- calcNormFactors(
+  dge_tmm,
+  method = "TMM"
+)
+
+# Effective library sizes
+edgeR_raw_lib <- dge_tmm$samples$lib.size
+
+edgeR_eff_lib <- dge_tmm$samples$lib.size *
+  dge_tmm$samples$norm.factors
+
+edgeR_df <- data.frame(
+  Sample = rownames(dge_tmm$samples),
+  Raw_Library_Size = edgeR_raw_lib,
+  Effective_Library_Size = edgeR_eff_lib,
+  TMM_Factor = dge_tmm$samples$norm.factors,
+  Plate = metadata[rownames(dge_tmm$samples), "Plate_Label"]
+)
+
+edgeR_logCPM <- cpm(
+  dge_tmm,
+  log = TRUE,
+  prior.count = 2
+)
+
+head(edgeR_df)
+```
+
+```{r}
+### DESEQ2
+
+dds <- DESeqDataSetFromMatrix(
+  countData = round(counts_filtered),
+  colData = metadata[colnames(counts_filtered), , drop = FALSE],
+  design = ~ 1
+)
+
+# Use poscounts because the MACseq matrix is sparse
+dds <- estimateSizeFactors(
+  dds,
+  type = "poscounts"
+)
+
+deseq_size_factors <- sizeFactors(dds)
+
+# Calculate adjusted library size
+deseq_raw_lib <- colSums(counts_filtered)
+
+deseq_adjusted_lib <- deseq_raw_lib * deseq_size_factors
+
+deseq_df <- data.frame(
+  Sample = names(deseq_raw_lib),
+  Raw_Library_Size = as.numeric(deseq_raw_lib),
+  Size_Factor = deseq_size_factors,
+  Adjusted_Library_Size = as.numeric(deseq_adjusted_lib),
+  Plate = metadata[names(deseq_raw_lib), "Plate_Label"]
+)
+
+head(deseq_df)
+```
+
+```{r}
+### limma voom
+
+dge_voom <- DGEList(
+  counts = counts_filtered
+)
+
+dge_voom <- calcNormFactors(
+  dge_voom,
+  method = "TMM"
+)
+
+# Create design matrix
+design <- model.matrix(
+  ~ 1,
+  data = metadata[colnames(counts_filtered), , drop = FALSE]
+)
+
+# voom transformation
+voom_data <- voom(
+  dge_voom,
+  design = design,
+  plot = TRUE
+)
+
+limma_voom <- voom_data$E
+```
+
+```{r}
+### compare lib sizes
+library_comparison <- raw_lib_df %>%
+  select(Sample, Raw_Library_Size, Plate) %>%
+  left_join(
+    edgeR_df %>%
+      select(Sample, Effective_Library_Size, TMM_Factor),
+    by = "Sample"
+  ) %>%
+  left_join(
+    deseq_df %>%
+      select(Sample, Size_Factor, Adjusted_Library_Size),
+    by = "Sample"
+  )
+
+head(library_comparison)
+```
+
+```{r}
+library_comparison_long <- library_comparison %>%
+  select(
+    Sample,
+    Plate,
+    Raw_Library_Size,
+    Effective_Library_Size,
+    Adjusted_Library_Size
+  ) %>%
+  pivot_longer(
+    cols = c(
+      Raw_Library_Size,
+      Effective_Library_Size,
+      Adjusted_Library_Size
+    ),
+    names_to = "Method",
+    values_to = "Library_Size"
+  )
+
+library_comparison_long$Method <- factor(
+  library_comparison_long$Method,
+  levels = c(
+    "Raw_Library_Size",
+    "Effective_Library_Size",
+    "Adjusted_Library_Size"
+  ),
+  labels = c(
+    "Unnormalised",
+    "edgeR TMM",
+    "DESeq2"
+  )
+)
+
+ggplot(
+  library_comparison_long,
+  aes(
+    x = Method,
+    y = Library_Size,
+    fill = Plate
+  )
+) +
+  geom_boxplot(
+    outlier.shape = NA,
+    alpha = 0.7
+  ) +
+  geom_jitter(
+    width = 0.15,
+    alpha = 0.5
+  ) +
+  scale_y_log10() +
+  theme_bw() +
+  labs(
+    title = "Library size before and after normalisation",
+    x = NULL,
+    y = "Library size / effective library size (log10)"
+  )
+```
+```{r}
+### raw lib size
+
+raw_lib_size <- colSums(counts_filtered)
+
+raw_lib_df <- data.frame(
+  Sample = names(raw_lib_size),
+  Raw_Library_Size = as.numeric(raw_lib_size),
+  Plate = metadata[names(raw_lib_size), "Plate_Label"],
+  Organoid = metadata[names(raw_lib_size), "Organoid"]
+)
+
+
+### edgeR
+
+edgeR_raw_lib <- dge_tmm$samples$lib.size
+
+edgeR_eff_lib <- dge_tmm$samples$lib.size *
+  dge_tmm$samples$norm.factors
+
+edgeR_df <- data.frame(
+  Sample = rownames(dge_tmm$samples),
+  EdgeR_TMM_Library_Size = edgeR_eff_lib,
+  TMM_Factor = dge_tmm$samples$norm.factors
+)
+
+
+### deseq
+
+deseq_raw_lib <- colSums(counts_filtered)
+
+deseq_adjusted_lib <- deseq_raw_lib *
+  deseq_size_factors
+
+deseq_df <- data.frame(
+  Sample = names(deseq_raw_lib),
+  DESeq2_Library_Size = as.numeric(deseq_adjusted_lib),
+  DESeq2_Size_Factor = deseq_size_factors
+)
+
+
+### limma
+
+# limma-voom uses the TMM-normalised DGEList.
+# Therefore the effective library size entering voom
+# is the edgeR TMM effective library size.
+
+voom_df <- data.frame(
+  Sample = colnames(dge_voom),
+  Limma_Voom_Library_Size = dge_voom$samples$lib.size *
+    dge_voom$samples$norm.factors
+)
+
+
+### combine
+library_comparison <- raw_lib_df %>%
+  select(
+    Sample,
+    Raw_Library_Size,
+    Plate,
+    Organoid
+  ) %>%
+  left_join(
+    edgeR_df %>%
+      select(
+        Sample,
+        EdgeR_TMM_Library_Size
+      ),
+    by = "Sample"
+  ) %>%
+  left_join(
+    deseq_df %>%
+      select(
+        Sample,
+        DESeq2_Library_Size
+      ),
+    by = "Sample"
+  ) %>%
+  left_join(
+    voom_df %>%
+      select(
+        Sample,
+        Limma_Voom_Library_Size
+      ),
+    by = "Sample"
+  )
+
+head(library_comparison)
+```
+```{r}
+### reshape
+library_comparison_long <- library_comparison %>%
+  pivot_longer(
+    cols = c(
+      Raw_Library_Size,
+      EdgeR_TMM_Library_Size,
+      DESeq2_Library_Size,
+      Limma_Voom_Library_Size
+    ),
+    names_to = "Method",
+    values_to = "Library_Size"
+  )
+
+library_comparison_long$Method <- factor(
+  library_comparison_long$Method,
+  levels = c(
+    "Raw_Library_Size",
+    "EdgeR_TMM_Library_Size",
+    "DESeq2_Library_Size",
+    "Limma_Voom_Library_Size"
+  ),
+  labels = c(
+    "Unnormalised",
+    "edgeR TMM",
+    "DESeq2",
+    "limma-voom (TMM)"
+  )
+)
+```
+
+```{r}
+ggplot(
+  library_comparison_long,
+  aes(
+    x = Method,
+    y = Library_Size,
+    fill = Plate
+  )
+) +
+  geom_boxplot(
+    outlier.shape = NA,
+    alpha = 0.7
+  ) +
+  geom_jitter(
+    width = 0.15,
+    alpha = 0.5
+  ) +
+  scale_y_log10() +
+  theme_bw() +
+  labs(
+    title = "Library size before and after normalisation",
+    x = NULL,
+    y = "Library size / effective library size (log10)"
+  )
+```
+```{r}
+ggplot(
+  library_comparison_long,
+  aes(
+    x = Sample,
+    y = Library_Size,
+    colour = Plate
+  )
+) +
+  geom_point(
+    size = 2,
+    alpha = 0.8
+  ) +
+  scale_y_log10() +
+  facet_wrap(
+    ~Method,
+    scales = "free_y"
+  ) +
+  theme_bw() +
+  theme(
+    axis.text.x = element_blank(),
+    axis.ticks.x = element_blank()
+  ) +
+  labs(
+    title = "Sample-specific library size correction",
+    x = "Sample",
+    y = "Library size (log10)"
   )
 ```
 
 ```{r}
+# ------------------------------------------------------------
+# Add treatment + plate information
+# ------------------------------------------------------------
+
+library_comparison_long <- library_comparison_long %>%
+  left_join(
+    metadata %>%
+      mutate(Sample = rownames(metadata)) %>%
+      select(
+        Sample,
+        Treatment_Combination,
+        Plate_Label
+      ),
+    by = "Sample"
+  )
+
+# Check that treatment information has actually joined
+table(
+  library_comparison_long$Treatment_Combination,
+  useNA = "ifany"
+)
+```
+```{r}
+ggplot(
+  library_comparison_long,
+  aes(
+    x = Sample,
+    y = Library_Size,
+    colour = Treatment_Combination,
+    shape = Plate_Label
+  )
+) +
+  geom_point(
+    size = 2.5,
+    alpha = 0.8
+  ) +
+  scale_y_log10() +
+  facet_wrap(
+    ~Method
+  ) +
+  theme_bw() +
+  theme(
+    axis.text.x = element_blank(),
+    axis.ticks.x = element_blank(),
+    legend.position = "right"
+  ) +
+  labs(
+    title = "Sample-specific library size correction",
+    subtitle = "Colour = treatment; shape = plate",
+    x = "Sample",
+    y = "Library size (log10)",
+    colour = "Treatment",
+    shape = "Plate"
+  )
+```
+
+### Test
+
+```{r}
+#Function for plotting
+pca_plots_plate <- function(df, type){
+  if (type=='all'){
+    seurat_object <-df %>%
+      subset(., Organoid != "NA")
+  } else {
+    seurat_object <-df %>%
+      subset(., Organoid == type)
+  }
+  
+  seurat_object<- seurat_object %>%
+    SCTransform(do.scale = T, return.only.var.genes = F, vars.to.regress = "percent.mt",verbose = FALSE) %>%
+    FindVariableFeatures(verbose = FALSE) %>%
+    RunPCA(npcs = ncol(seurat_object)-1) %>%
+    FindNeighbors(verbose = FALSE) %>% 
+    FindClusters(method = "igraph", verbose = FALSE)
+
+  p1<-FeaturePlot(seurat_object, features = 'nCount_RNA',pt.size = 2)
+  p2<-FeaturePlot(seurat_object, features = 'percent.mt',pt.size = 2)
+  p3<-FeaturePlot(seurat_object, features = 'percent.ribo',pt.size = 2)
+  p4<-DimPlot(seurat_object, group.by= 'Plate_Label',pt.size = 2)
+  p5<-DimPlot(seurat_object, group.by= 'Plate_Label',pt.size = 2, shape.by = "Organoid")
+  p6<-DimPlot(seurat_object, group.by= 'Plate_Label',pt.size = 2, shape.by = "SPLINTR")
+  p7<-DimPlot(seurat_object, group.by= 'Organoid', pt.size = 2, shape.by = 'Plate_ID')
+  p8 <- DimPlot(seurat_object, group.by = 'PreTreatment', shape.by = 'Organoid', pt.size = 2)
+  p9 <- DimPlot(seurat_object, group.by = 'Treatment_Combination',pt.size = 2)
+  p10 <- DimPlot(seurat_object, group.by = 'Treatment_Combination', shape.by = 'Organoid',pt.size = 2)
+  p11 <- DimPlot(seurat_object, group.by = 'Treatment_Combination', shape.by = 'PreTreatment', pt.size = 2)
+  p12<-DimPlot(seurat_object, group.by= 'SPLINTR',pt.size = 2)
+  ggarrange(p1,p2,p3,p4,p5,p6,p7,p8,p9,p10,p11,p12, nrow=4, ncol=3)
+}
+
+p <- pca_plots_plate(mac_filtered, 'all')
+```
+
+```{r, fig.height=16, fig.width=16, fig.align='left'}
+p
+
+```
+
+```{r, fig.height=16, fig.width=16, fig.align='left'}
+mac_filtered_staur <- mac_filtered %>%
+  filter(Treatment_Combination != "NC_STAUR" & metadata_filtered$Treatment_Combination != "PAC_STAUR" & metadata_filtered$Treatment_Combination != "SN38_STAUR" & metadata_filtered$Treatment_Combination != "SN38_Stau")
+
+pca_plots_plate(mac_filtered_staur, 'all')
+```
+
+### WGCNA
+
+```{r}
+options(stringsAsFactors = FALSE)
+enableWGCNAThreads()
+```
+
+### All samples except STAUR
+
+```{r}
+### prepare data
+datExpr <- as.data.frame(t(mac_filtered_staur@assays$RNA$counts))
+powers = c(c(1:10), seq(from = 12, to=20, by=2))
+sft = pickSoftThreshold(datExpr, powerVector = powers, verbose = 5)
+```
+
+```{r}
+### plot the results
 par(mfrow = c(1,2));
 cex1 = 0.9;
 
-plot(sft$fitIndices[, 1],
-     -sign(sft$fitIndices[, 3]) * sft$fitIndices[, 2],
-     xlab = "Soft Threshold (power)",
-     ylab = "Scale Free Topology Model Fit, signed R^2",
-     main = paste("Scale independence")
-)
-text(sft$fitIndices[, 1],
-     -sign(sft$fitIndices[, 3]) * sft$fitIndices[, 2],
-     labels = powers, cex = cex1, col = "red"
-)
-abline(h = 0.90, col = "red")
-plot(sft$fitIndices[, 1],
-     sft$fitIndices[, 5],
-     xlab = "Soft Threshold (power)",
-     ylab = "Mean Connectivity",
-     type = "n",
-     main = paste("Mean connectivity")
-)
-text(sft$fitIndices[, 1],
-     sft$fitIndices[, 5],
-     labels = powers,
-     cex = cex1, col = "red")
+plot(sft$fitIndices[,1], -sign(sft$fitIndices[,3])*sft$fitIndices[,2],
+xlab="Soft Threshold (power)",ylab="Scale Free Topology Model Fit,signed R^2",type="n",
+main = paste("Scale independence"));
+text(sft$fitIndices[,1], -sign(sft$fitIndices[,3])*sft$fitIndices[,2],
+labels=powers,cex=cex1,col="red");
+abline(h=0.90,col="red")
+
+plot(sft$fitIndices[,1], sft$fitIndices[,5],
+xlab="Soft Threshold (power)",ylab="Mean Connectivity", type="n",
+main = paste("Mean connectivity"))
+text(sft$fitIndices[,1], sft$fitIndices[,5], labels=powers, cex=cex1,col="red")
 ```
 
 ```{r}
-picked_power = 5
-temp_cor <- cor       
-cor <- WGCNA::cor         # Force it to use WGCNA cor function (fix a namespace conflict issue)
-netwk <- blockwiseModules(input,                # <= input here
-
-                          # == Adjacency Function ==
-                          power = picked_power,                # <= power here
-                          networkType = "signed",
-
-                          # == Tree and Block Options ==
-                          deepSplit = 2,
-                          pamRespectsDendro = F,
-                          # detectCutHeight = 0.75,
-                          minModuleSize = 30,
-                          maxBlockSize = 4000,
-
-                          # == Module Adjustments ==
-                          reassignThreshold = 0,
-                          mergeCutHeight = 0.25,
-
-                          # == TOM == Archive the run results in TOM file (saves time)
-                          saveTOMs = T,
-                          saveTOMFileBase = "ER",
-
-                          # == Output Options
-                          numericLabels = T,
-                          verbose = 3)
-cor <- temp_cor
-```
-```{r}
-# Convert labels to colors for plotting
-mergedColors = labels2colors(netwk$colors)
-# Plot the dendrogram and the module colors underneath
-plotDendroAndColors(
-  netwk$dendrograms[[1]],
-  mergedColors[netwk$blockGenes[[1]]],
-  "Module colors",
-  dendroLabels = FALSE,
-  hang = 0.03,
-  addGuide = TRUE,
-  guideHang = 0.05 )
+net = blockwiseModules(datExpr, power = 7,
+                       TOMType = "unsigned", minModuleSize = 30,
+                       reassignThreshold = 0,
+                       mergeCutHeight = 0.25,
+                       numericLabels = TRUE, 
+                       pamRespectsDendro = FALSE,
+                       saveTOMs = TRUE,
+                       saveTOMFileBase = "testTOM",
+                       verbose = 3)
 ```
 
 ```{r}
-# Get Module Eigengenes per cluster
-MEs0 <- moduleEigengenes(input, mergedColors)$eigengenes
+mergedColors = labels2colors(net$colors)
+plotDendroAndColors(net$dendrograms[[1]], 
+                    mergedColors[net$blockGenes[[1]]],
+                    "Module colors",
+                    dendroLabels = FALSE, 
+                    hang = 0.03,
+                    addGuide = TRUE, 
+                    guideHang = 0.05)
 
-# Reorder modules so similar modules are next to each other
-MEs0 <- orderMEs(MEs0)
-module_order = names(MEs0) %>% gsub("ME","", .)
+plotDendroAndColors(net$dendrograms[[2]], 
+                    mergedColors[net$blockGenes[[2]]],
+                    "Module colors",
+                    dendroLabels = FALSE, 
+                    hang = 0.03,
+                    addGuide = TRUE, 
+                    guideHang = 0.05)
 
-# Add treatment names
-MEs0$treatment = row.names(MEs0)
+plotDendroAndColors(net$dendrograms[[3]], 
+                    mergedColors[net$blockGenes[[3]]],
+                    "Module colors",
+                    dendroLabels = FALSE, 
+                    hang = 0.03,
+                    addGuide = TRUE, 
+                    guideHang = 0.05)
+```
 
-# tidy & plot data
-mME = MEs0 %>%
-  pivot_longer(-treatment) %>%
-  mutate(
-    name = gsub("ME", "", name),
-    name = factor(name, levels = module_order)
+
+## Normalisation v2 (without empty cells)
+
+```{r}
+
+### Plate 1
+
+#import metadata
+metadata_p1<-read.csv("/Volumes/bioinf/home/ndalvi/MACseq_PMC228/metadata/PMC228.csv",header=T, check.names = FALSE) %>%
+  arrange("Barcode") %>%
+  mutate(Plate_Label="P1") %>%
+  mutate(Experiment_ID=paste0(Plate_ID,"_",Well_ID)) %>%
+  mutate(PreTreatment="NC") %>%
+  mutate(Treatment_Combination=paste0(PreTreatment,"_",Drug))%>%
+  mutate(Treatment_Combination=case_when(
+    str_detect(Treatment_Combination, "NC_PACLITAXEL") ~ "NC_PAC",
+    str_detect(Treatment_Combination, "NC_ ") ~ "EMPTY",
+    TRUE ~ Treatment_Combination)) %>%
+  mutate(label=paste0(Treatment_Combination,"_",Plate_Label,"_",Well_ID)) %>%
+  mutate(SPLINTR=case_when(
+    str_detect(SPLINTR, "SPL1") ~ "A",
+    str_detect(SPLINTR, "SPL2") ~ "B",
+    TRUE ~ SPLINTR))
+
+row.names(metadata_p1)<-metadata_p1$label
+
+#load in count data 
+raw_counts <- Read10X(data.dir = '/Users/dalvinikita/Documents/3_MACseq_PMC228/raw/PMC228/starsolo/SA_PMC228-null.Solo.out/Gene/raw')
+mac_p1 <- CreateSeuratObject(counts = raw_counts,
+                          project = 'PMC228',
+                          min.cells = 1,
+                          min.features = 1)
+
+# mac[["percent.mt"]] <- PercentageFeatureSet(mac, pattern = "^mt-|^MT-")
+# mac[["percent.ribo"]] <- PercentageFeatureSet(mac, pattern = "^Rp[slp][[:digit:]]|^Rpsa|^RP[SLP][[:digit:]]|^RPSA")
+# 
+# ### add location metadata
+# mac<- mac %>%
+#   inner_join(metadata,by=c(".cell"="Barcode"))
+# mac <- filter_genes_by_expression(mac,
+#                                        group_by = "Organoid",
+#                                        min_counts = 10,
+#                                        min_samples = 80)
+# 
+# ### exclude mito and ribo genes from the counts
+# mac<-mac[!grepl("^MT-",rownames(mac))]
+# mac<-mac[!grepl("^RP[SL][[:digit:]]|^RPLP[[:digit:]]|^RPSA",rownames(mac))]
+# colnames(mac)<- mac$label
+
+### Plate 2 
+### import metadata
+metadata_p2<-read.csv("/Users/dalvinikita/Documents/11_MACseq_PMMSq042/PMMSq042.csv",header=T) %>%
+  arrange("Barcode") %>%
+  mutate(id=gsub("Plate","",Plate_ID)) %>%
+  mutate(Plate_Label="P2") %>%
+  mutate(Experiment_ID=paste0(Plate_ID,"_",Well_ID)) %>%
+  mutate(PreTreatment=paste0(substr(Cell_type,1,2))) %>%
+  mutate(PreTreatment=case_when(
+    str_detect(PreTreatment, "Pa") ~ "PAC",
+    str_detect(PreTreatment, "SN") ~ "SN38",
+    TRUE ~ PreTreatment)) %>%
+  mutate(Treatment_Combination=paste0(PreTreatment,'_',substr(Treatment_1,1,4))) %>%
+  mutate(Treatment_Combination=case_when(
+    str_detect(Treatment_Combination, "NC_Pacl") ~ "NC_PAC",
+    str_detect(Treatment_Combination, "PAC_Pacl") ~ "PAC_PAC",
+    str_detect(Treatment_Combination, "PAC_Stau") ~ "PAC_STAUR",
+    str_detect(Treatment_Combination, "SN_Stau") ~ "SN_STAUR",
+    TRUE ~ Treatment_Combination)) %>%
+  mutate(Concentration_1=as.factor(Concentration_1)) %>%
+  mutate(label=paste0(Treatment_Combination,"_",Plate_Label,"_",Well_ID)) %>%
+  mutate(SPLINTR = str_sub(Cell_type,-1,-1)) %>%
+  mutate(SPLINTR =case_when(
+    str_detect(SPLINTR, "2") ~ "A2",
+    TRUE ~ SPLINTR)) %>%
+  mutate(group = paste0(Treatment_Combination,'.',SPLINTR)) 
+
+row.names(metadata_p2)<-metadata_p2$label
+
+### load in count data 
+raw_counts <- Read10X(data.dir = '/Users/dalvinikita/Documents/11_MACseq_PMMSq042/raw')
+mac_p2 <- CreateSeuratObject(counts = raw_counts,
+                          project = 'PMMSq042',
+                          min.cells = 1,
+                          min.features = 1)
+
+### Plate 3
+### import metadata
+metadata_p3<-read.csv("/Users/dalvinikita/Documents/13_MACseq_PMMSq057/metadata/PMMSq057_metadata.csv",header=T) %>%
+  arrange("Barcode") %>%
+  mutate(Plate_ID="PMMSq057") %>%
+  mutate(Plate_Label="P3") %>%
+  mutate(Experiment_ID=paste0(Plate_ID,"_",Well_ID)) %>%
+  mutate(Treatment_Combination=paste0(PreTreatment,'_',substr(Treatment_1,1,4))) %>%
+  mutate(Treatment_Combination=case_when(
+    str_detect(Treatment_Combination, "NC_PACL") ~ "NC_PAC",
+    str_detect(Treatment_Combination, "PAC_PACL") ~ "PAC_PAC",
+    TRUE ~ Treatment_Combination)) %>%
+  mutate(label=paste0(Treatment_Combination,"_",Plate_Label,"_",Well_ID)) %>%
+  mutate(Concentration_1=as.factor(Concentration_1)) %>%
+  mutate(group = paste0(Treatment_Combination,'.',SPLINTR)) %>%
+  mutate(Organoid=case_when(
+    str_detect(Organoid, "Org38") ~ "ORG38",
+    str_detect(Organoid, "Org49") ~ "ORG49",
+    str_detect(Organoid, "Org66") ~ "ORG66",
+    TRUE ~ Organoid))
+
+row.names(metadata_p3)<-metadata_p3$label
+
+### load in count data 
+raw_counts <- Read10X(data.dir = '/Users/dalvinikita/Documents/13_MACseq_PMMSq057/raw/starsolo/')
+mac_p3 <- CreateSeuratObject(counts = raw_counts,
+                          project = 'PMMSq057',
+                          min.cells = 1,
+                          min.features = 1)
+
+
+### join metadata from P1,P2 and P3
+cols <- c('Plate_ID','Plate_Label','Well_ID','Row','Column','Barcode','Experiment_ID','Organoid','PreTreatment','Treatment_Combination','Concentration_1','Unit','Unit_1','Time','SPLINTR','label')
+
+metadata_master <- rbind(metadata_p1[,cols], metadata_p2[,cols])
+metadata_master <- rbind(metadata_master, metadata_p3[,cols])
+
+metadata_master <- metadata_master %>%
+  mutate(Treatment_Combination=case_when(
+    str_detect(Treatment_Combination, "NA_NA") ~ "EMPTY",
+    str_detect(Treatment_Combination, "NC_PAC") ~ "NC_PAC",
+    str_detect(Treatment_Combination, "NC_SN38") ~ "NC_SN38",
+    str_detect(Treatment_Combination, "NC_Stau") ~ "NC_STAUR",
+    str_detect(Treatment_Combination, "NC_STAU") ~ "NC_STAUR",
+    str_detect(Treatment_Combination, "PAC_STAU") ~ "PAC_STAUR",
+    str_detect(Treatment_Combination, "SN38_STAU") ~ "SN38_STAUR",
+    str_detect(Treatment_Combination, "SN38_Staur") ~ "SN38_STAUR",
+    str_detect(Treatment_Combination, "SN38_Stau") ~ "SN38_STAUR",
+    TRUE ~ Treatment_Combination)) %>%
+  mutate(Time=case_when(
+    str_detect(Time, "48") ~ "48H",
+    TRUE ~ Time)) %>%
+  mutate(Barcode=paste0(Plate_Label,"_",Barcode))
+
+rownames(metadata_master) <- metadata_master$Barcode
+
+### Join gene expression for P1,P2,P3
+mac_all <- merge(x=mac_p1,
+                 y=list(mac_p2, mac_p3),
+                 add.cell.ids = c("P1","P2","P3"),
+                 merge.data = FALSE,
+                 merge.dr = FALSE,
+                 project = "MACseq_MOC")
+SeuratObject::Layers(mac_all[["RNA"]])
+
+### join layers
+mac_all <- SeuratObject::JoinLayers(mac_all, assay = "RNA")
+
+### add location metadata
+mac_all<- mac_all %>%
+  inner_join(metadata_master,by=c(".cell"="Barcode"))
+
+### remove cells with EMPTY
+organoid_ids <- c("ORG38", "ORG49", "Org60", "ORG66")
+staur_treatments <- c("NA_STAU", "NC_STAUR", "PAC_STAUR", "SN38_STAUR")
+mac_all_filtered <- mac_all %>%
+  filter(Organoid %in% organoid_ids) %>%
+  filter(!Treatment_Combination %in% staur_treatments)
+
+counts_all <- SeuratObject::LayerData(
+  mac_all_filtered, assay = "RNA", layer = "counts"
+)
+# mac_all <- filter_genes_by_expression(mac_all,
+#                                        group_by = "Organoid",
+#                                        min_counts = 25,
+#                                        min_samples = 100)
+# 
+# mac_all[["percent.mt"]] <- PercentageFeatureSet(mac_all, pattern = "^mt-|^MT-")
+# mac_all[["percent.ribo"]] <- PercentageFeatureSet(mac_all, pattern = "^Rp[slp][[:digit:]]|^Rpsa|^RP[SLP][[:digit:]]|^RPSA")
+# 
+# ### removing ORG60 as not part of chemoresistance experiment
+# mac_filtered <- mac_all %>%
+#   filter(Organoid=="ORG38" | Organoid=="ORG49" | Organoid=="ORG66")
+# 
+# ### removing Org60 from metadata 
+# samples <- colnames(mac_filtered)
+# metadata_filtered <- metadata_master[samples,]
+```
+
+
+```{r}
+counts <- counts_all
+
+# Extract metadata from Seurat object
+metadata <- mac_all_filtered@meta.data
+
+# Make sure metadata is in exactly the same order as counts
+metadata <- metadata[colnames(counts), , drop = FALSE]
+
+# Check
+stopifnot(all(colnames(counts) == rownames(metadata)))
+
+cat("Number of genes:", nrow(counts), "\n")
+cat("Number of samples:", ncol(counts), "\n")
+
+# Check plates
+table(metadata$Plate_Label)
+
+# Check organoids
+table(metadata$Organoid)
+
+# Check treatment
+table(metadata$Treatment_Combination)
+```
+
+```{r}
+# Raw library size
+raw_lib_size <- colSums(counts)
+
+raw_lib_df <- data.frame(
+  Sample = names(raw_lib_size),
+  Raw_Library_Size = as.numeric(raw_lib_size),
+  Plate = metadata[names(raw_lib_size), "Plate_Label"],
+  Organoid = metadata[names(raw_lib_size), "Organoid"],
+  Treatment = metadata[names(raw_lib_size), "Treatment_Combination"]
+)
+
+# Raw library size distribution
+ggplot(raw_lib_df, aes(x = Raw_Library_Size, fill = Plate)) +
+  geom_histogram(bins = 40) +
+  scale_x_log10() +
+  theme_bw() +
+  labs(
+    title = "Unnormalised library sizes",
+    x = "Raw library size (log10 counts)",
+    y = "Number of samples"
   )
 
-mME %>% ggplot2::ggplot(., aes(x=treatment, y=name, fill=value)) +
-  geom_tile() +
+# Raw library size by plate
+ggplot(raw_lib_df,
+       aes(x = Plate, y = Raw_Library_Size)) +
+  geom_boxplot() +
+  geom_jitter(width = 0.15, alpha = 0.5, aes(colour = Organoid)) +
+  scale_y_log10() +
   theme_bw() +
-  scale_fill_gradient2(
-    low = "red",
-    mid = "white",
-    high = "#253494",
-    midpoint = 0,
-    limit = c(-1,1)) +
-  theme(axis.text.x = element_text(angle=90)) +
-  labs(title = "Module-trait Relationships", y = "Modules", fill="corr")
+  labs(
+    title = "Unnormalised library size by plate",
+    x = "Plate",
+    y = "Raw library size (log10 counts)"
+  )
 
+ggplot(raw_lib_df,
+       aes(x = Plate, y = Raw_Library_Size)) +
+  geom_boxplot() +
+  geom_jitter(width = 0.15, alpha = 0.5, aes(colour = Treatment)) +
+  scale_y_log10() +
+  theme_bw() +
+  labs(
+    title = "Unnormalised library size by plate",
+    x = "Plate",
+    y = "Raw library size (log10 counts)"
+  )
 ```
+
 ```{r}
-seurat_obj <- hdWGCNA::SetupForWGCNA(
-  mac_filtered,
-  gene_select = "fraction", # the gene selection approach
-  fraction = 0.05, # fraction of cells that a gene needs to be expressed in order to be included
-  wgcna_name = "tutorial" # the name of the hdWGCNA experiment
+### filter lowly expressed genes
+min_lib = 10000
+keep_samples <- colSums(counts) >= min_lib
+counts <- counts[, keep_samples]
+metadata <- metadata[keep_samples,]
+
+dge <- DGEList(
+  counts = counts
 )
 
+keep <- filterByExpr(
+  dge,
+  group = metadata$Treatment_Combination
+)
 ```
+```{r}
+cat("Genes before filtering:", nrow(counts), "\n")
+cat("Genes after filtering:", sum(keep), "\n")
+
+counts_filtered <- counts[keep, ]
+
+cat(
+  "Percentage retained:",
+  round(100 * sum(keep) / length(keep), 2),
+  "%\n"
+)
+```
+
+```{r}
+### edgeR TMM
+
+dge_tmm <- DGEList(
+  counts = counts_filtered
+)
+
+dge_tmm <- calcNormFactors(
+  dge_tmm,
+  method = "TMM"
+)
+
+# Effective library sizes
+edgeR_raw_lib <- dge_tmm$samples$lib.size
+
+edgeR_eff_lib <- dge_tmm$samples$lib.size *
+  dge_tmm$samples$norm.factors
+
+edgeR_df <- data.frame(
+  Sample = rownames(dge_tmm$samples),
+  Raw_Library_Size = edgeR_raw_lib,
+  Effective_Library_Size = edgeR_eff_lib,
+  TMM_Factor = dge_tmm$samples$norm.factors,
+  Plate = metadata[rownames(dge_tmm$samples), "Plate_Label"]
+)
+
+edgeR_logCPM <- edgeR::cpm(
+  dge_tmm,
+  log = TRUE,
+  prior.count = 2
+)
+
+head(edgeR_df)
+```
+
+```{r}
+### DESEQ2
+
+dds <- DESeqDataSetFromMatrix(
+  countData = round(counts_filtered),
+  colData = metadata[colnames(counts_filtered), , drop = FALSE],
+  design = ~ 1
+)
+
+# Use poscounts because the MACseq matrix is sparse
+dds <- estimateSizeFactors(
+  dds,
+  type = "poscounts"
+)
+
+deseq_size_factors <- sizeFactors(dds)
+
+# Calculate adjusted library size
+deseq_raw_lib <- colSums(counts_filtered)
+
+deseq_adjusted_lib <- deseq_raw_lib * deseq_size_factors
+
+deseq_df <- data.frame(
+  Sample = names(deseq_raw_lib),
+  Raw_Library_Size = as.numeric(deseq_raw_lib),
+  Size_Factor = deseq_size_factors,
+  Adjusted_Library_Size = as.numeric(deseq_adjusted_lib),
+  Plate = metadata[names(deseq_raw_lib), "Plate_Label"]
+)
+
+head(deseq_df)
+```
+
+```{r}
+### limma voom
+
+dge_voom <- DGEList(
+  counts = counts_filtered
+)
+
+dge_voom <- calcNormFactors(
+  dge_voom,
+  method = "TMM"
+)
+
+# Create design matrix
+design <- model.matrix(
+  ~ 1,
+  data = metadata[colnames(counts_filtered), , drop = FALSE]
+)
+
+# voom transformation
+voom_data <- voom(
+  dge_voom,
+  design = design,
+  plot = TRUE
+)
+
+limma_voom <- voom_data$E
+```
+
+```{r}
+### compare lib sizes
+library_comparison <- raw_lib_df %>%
+  select(Sample, Raw_Library_Size, Plate) %>%
+  left_join(
+    edgeR_df %>%
+      select(Sample, Effective_Library_Size, TMM_Factor),
+    by = "Sample"
+  ) %>%
+  left_join(
+    deseq_df %>%
+      select(Sample, Size_Factor, Adjusted_Library_Size),
+    by = "Sample"
+  )
+
+head(library_comparison)
+```
+
+```{r}
+library_comparison_long <- library_comparison %>%
+  select(
+    Sample,
+    Plate,
+    Raw_Library_Size,
+    Effective_Library_Size,
+    Adjusted_Library_Size
+  ) %>%
+  pivot_longer(
+    cols = c(
+      Raw_Library_Size,
+      Effective_Library_Size,
+      Adjusted_Library_Size
+    ),
+    names_to = "Method",
+    values_to = "Library_Size"
+  )
+
+library_comparison_long$Method <- factor(
+  library_comparison_long$Method,
+  levels = c(
+    "Raw_Library_Size",
+    "Effective_Library_Size",
+    "Adjusted_Library_Size"
+  ),
+  labels = c(
+    "Unnormalised",
+    "edgeR TMM",
+    "DESeq2"
+  )
+)
+
+ggplot(
+  library_comparison_long,
+  aes(
+    x = Method,
+    y = Library_Size,
+    fill = Plate
+  )
+) +
+  geom_boxplot(
+    outlier.shape = NA,
+    alpha = 0.7
+  ) +
+  #geom_jitter(
+    #width = 0.15,
+    #alpha = 0.5
+  #) +
+  scale_y_log10() +
+  theme_bw() +
+  labs(
+    title = "Library size before and after normalisation",
+    x = NULL,
+    y = "Library size / effective library size (log10)"
+  )
+
+meta <- metadata 
+meta$cell <-rownames(meta)
+library_comparison_meta <- library_comparison_long %>%
+  inner_join(meta,by=c("Sample"="cell"))
+
+library_comparison_controls <- library_comparison_meta %>%
+  filter(Treatment_Combination=="NC_DMSO")
+
+ggplot(
+  library_comparison_controls[library_comparison_controls$Method=="edgeR TMM" & library_comparison_controls$Organoid=="ORG38",],
+  aes(
+    x = Sample,
+    y = Library_Size,
+    fill = Plate
+  )
+) +
+  geom_boxplot(
+    outlier.shape = NA,
+    alpha = 0.7
+  ) +
+
+  scale_y_log10() +
+  theme_bw() +
+  labs(
+    title = "Library size before and after normalisation",
+    x = NULL,
+    y = "Library size / effective library size (log10)"
+  )
+  
+```
+
+```{r}
+### raw lib size
+
+raw_lib_size <- colSums(counts_filtered)
+
+raw_lib_df <- data.frame(
+  Sample = names(raw_lib_size),
+  Raw_Library_Size = as.numeric(raw_lib_size),
+  Plate = metadata[names(raw_lib_size), "Plate_Label"],
+  Organoid = metadata[names(raw_lib_size), "Organoid"]
+)
+
+
+### edgeR
+
+edgeR_raw_lib <- dge_tmm$samples$lib.size
+
+edgeR_eff_lib <- dge_tmm$samples$lib.size *
+  dge_tmm$samples$norm.factors
+
+edgeR_df <- data.frame(
+  Sample = rownames(dge_tmm$samples),
+  EdgeR_TMM_Library_Size = edgeR_eff_lib,
+  TMM_Factor = dge_tmm$samples$norm.factors
+)
+
+
+### deseq
+
+deseq_raw_lib <- colSums(counts_filtered)
+
+deseq_adjusted_lib <- deseq_raw_lib *
+  deseq_size_factors
+
+deseq_df <- data.frame(
+  Sample = names(deseq_raw_lib),
+  DESeq2_Library_Size = as.numeric(deseq_adjusted_lib),
+  DESeq2_Size_Factor = deseq_size_factors
+)
+
+
+### limma
+
+# limma-voom uses the TMM-normalised DGEList.
+# Therefore the effective library size entering voom
+# is the edgeR TMM effective library size.
+
+voom_df <- data.frame(
+  Sample = colnames(dge_voom),
+  Limma_Voom_Library_Size = dge_voom$samples$lib.size *
+    dge_voom$samples$norm.factors
+)
+
+
+### combine
+library_comparison <- raw_lib_df %>%
+  select(
+    Sample,
+    Raw_Library_Size,
+    Plate,
+    Organoid
+  ) %>%
+  left_join(
+    edgeR_df %>%
+      select(
+        Sample,
+        EdgeR_TMM_Library_Size
+      ),
+    by = "Sample"
+  ) %>%
+  left_join(
+    deseq_df %>%
+      select(
+        Sample,
+        DESeq2_Library_Size
+      ),
+    by = "Sample"
+  ) %>%
+  left_join(
+    voom_df %>%
+      select(
+        Sample,
+        Limma_Voom_Library_Size
+      ),
+    by = "Sample"
+  )
+
+head(library_comparison)
+```
+```{r}
+### reshape
+library_comparison_long <- library_comparison %>%
+  pivot_longer(
+    cols = c(
+      Raw_Library_Size,
+      EdgeR_TMM_Library_Size,
+      DESeq2_Library_Size,
+      Limma_Voom_Library_Size
+    ),
+    names_to = "Method",
+    values_to = "Library_Size"
+  )
+
+library_comparison_long$Method <- factor(
+  library_comparison_long$Method,
+  levels = c(
+    "Raw_Library_Size",
+    "EdgeR_TMM_Library_Size",
+    "DESeq2_Library_Size",
+    "Limma_Voom_Library_Size"
+  ),
+  labels = c(
+    "Unnormalised",
+    "edgeR TMM",
+    "DESeq2",
+    "limma-voom (TMM)"
+  )
+)
+```
+
+```{r}
+ggplot(
+  library_comparison_long,
+  aes(
+    x = Method,
+    y = Library_Size,
+    fill = Plate
+  )
+) +
+  geom_boxplot(
+    outlier.shape = NA,
+    alpha = 0.7
+  ) +
+  geom_jitter(
+    width = 0.15,
+    alpha = 0.5
+  ) +
+  scale_y_log10() +
+  theme_bw() +
+  labs(
+    title = "Library size before and after normalisation",
+    x = NULL,
+    y = "Library size / effective library size (log10)"
+  )
+```
+```{r}
+ggplot(
+  library_comparison_long,
+  aes(
+    x = Sample,
+    y = Library_Size,
+    colour = Plate
+  )
+) +
+  geom_point(
+    size = 2,
+    alpha = 0.8
+  ) +
+  scale_y_log10() +
+  facet_wrap(
+    ~Method,
+    scales = "free_y"
+  ) +
+  theme_bw() +
+  theme(
+    axis.text.x = element_blank(),
+    axis.ticks.x = element_blank()
+  ) +
+  labs(
+    title = "Sample-specific library size correction",
+    x = "Sample",
+    y = "Library size (log10)"
+  )
+```
+
+```{r}
+# ------------------------------------------------------------
+# Add treatment + plate information
+# ------------------------------------------------------------
+
+library_comparison_long <- library_comparison_long %>%
+  left_join(
+    metadata %>%
+      mutate(Sample = rownames(metadata)) %>%
+      select(
+        Sample,
+        Treatment_Combination,
+        Plate_Label
+      ),
+    by = "Sample"
+  )
+
+# Check that treatment information has actually joined
+table(
+  library_comparison_long$Treatment_Combination,
+  useNA = "ifany"
+)
+```
+```{r}
+ggplot(
+  library_comparison_long,
+  aes(
+    x = Sample,
+    y = Library_Size,
+    colour = Treatment_Combination,
+    shape = Plate_Label
+  )
+) +
+  geom_point(
+    size = 2.5,
+    alpha = 0.8
+  ) +
+  scale_y_log10() +
+  facet_wrap(
+    ~Method
+  ) +
+  theme_bw() +
+  theme(
+    axis.text.x = element_blank(),
+    axis.ticks.x = element_blank(),
+    legend.position = "right"
+  ) +
+  labs(
+    title = "Sample-specific library size correction",
+    subtitle = "Colour = treatment; shape = plate",
+    x = "Sample",
+    y = "Library size (log10)",
+    colour = "Treatment",
+    shape = "Plate"
+  )
+```
+
+### WGCNA
+
+```{r}
+options(stringsAsFactors = FALSE)
+enableWGCNAThreads()
+```
+
+#### All samples except STAUR
+
+```{r}
+### prepare data
+datExpr <- as.data.frame(t(mac_all_filtered@assays$RNA$counts))
+powers = c(c(1:10), seq(from = 12, to=20, by=2))
+sft = pickSoftThreshold(datExpr, powerVector = powers, verbose = 5)
+```
+
+```{r}
+### plot the results
+par(mfrow = c(1,2));
+cex1 = 0.9;
+
+plot(sft$fitIndices[,1], -sign(sft$fitIndices[,3])*sft$fitIndices[,2],
+xlab="Soft Threshold (power)",ylab="Scale Free Topology Model Fit,signed R^2",type="n",
+main = paste("Scale independence"));
+text(sft$fitIndices[,1], -sign(sft$fitIndices[,3])*sft$fitIndices[,2],
+labels=powers,cex=cex1,col="red");
+abline(h=0.90,col="red")
+
+plot(sft$fitIndices[,1], sft$fitIndices[,5],
+xlab="Soft Threshold (power)",ylab="Mean Connectivity", type="n",
+main = paste("Mean connectivity"))
+text(sft$fitIndices[,1], sft$fitIndices[,5], labels=powers, cex=cex1,col="red")
+```
+
+```{r}
+net = blockwiseModules(datExpr, power = 7,
+                       TOMType = "unsigned", minModuleSize = 30,
+                       reassignThreshold = 0,
+                       mergeCutHeight = 0.25,
+                       numericLabels = TRUE, 
+                       pamRespectsDendro = FALSE,
+                       saveTOMs = TRUE,
+                       saveTOMFileBase = "testTOM",
+                       verbose = 3)
+```
+
+```{r}
+mergedColors = labels2colors(net$colors)
+plotDendroAndColors(net$dendrograms[[1]], 
+                    mergedColors[net$blockGenes[[1]]],
+                    "Module colors",
+                    dendroLabels = FALSE, 
+                    hang = 0.03,
+                    addGuide = TRUE, 
+                    guideHang = 0.05)
+
+plotDendroAndColors(net$dendrograms[[2]], 
+                    mergedColors[net$blockGenes[[2]]],
+                    "Module colors",
+                    dendroLabels = FALSE, 
+                    hang = 0.03,
+                    addGuide = TRUE, 
+                    guideHang = 0.05)
+
+plotDendroAndColors(net$dendrograms[[3]], 
+                    mergedColors[net$blockGenes[[3]]],
+                    "Module colors",
+                    dendroLabels = FALSE, 
+                    hang = 0.03,
+                    addGuide = TRUE, 
+                    guideHang = 0.05)
+```
+
